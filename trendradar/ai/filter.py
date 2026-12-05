@@ -9,6 +9,7 @@ AI 智能筛选模块
 
 import hashlib
 import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -399,22 +400,15 @@ class AIFilter:
         """
         json_str = self._extract_json(response)
         if not json_str:
-            if self.debug:
-                print(f"[AI筛选][DEBUG] 无法从分类响应中提取 JSON，原始响应前 500 字符: {(response or '')[:500]}")
-            return []
+            raise ValueError("分类响应为空")
 
         try:
             data = json.loads(json_str)
         except json.JSONDecodeError as e:
-            if self.debug:
-                print(f"[AI筛选][DEBUG] 分类响应 JSON 解析失败: {e}")
-                print(f"[AI筛选][DEBUG] 提取的 JSON 文本前 500 字符: {json_str[:500]}")
-            return []
+            raise ValueError("分类响应 JSON 解析失败") from e
 
         if not isinstance(data, list):
-            if self.debug:
-                print(f"[AI筛选][DEBUG] 分类响应顶层不是数组，实际类型: {type(data).__name__}")
-            return []
+            raise ValueError("分类响应顶层必须为数组")
 
         # 构建 id 映射
         title_ids = {t["id"] for t in titles}
@@ -430,26 +424,28 @@ class AIFilter:
 
         for item in data:
             if not isinstance(item, dict):
-                continue
+                raise ValueError("分类条目必须为对象")
             news_id = item.get("id")
-            if news_id not in title_ids:
-                skipped_news_ids += 1
-                continue
+            if type(news_id) is not int or news_id not in title_ids:
+                raise ValueError("分类响应包含未知新闻 ID")
 
             # 收集此条新闻的所有候选 tag
             candidates = []
 
             if "tag_id" in item:
                 # 新格式（扁平）: {"id": 1, "tag_id": 1, "score": 0.9}
-                candidates.append({"tag_id": item["tag_id"], "score": item.get("score", 0.5)})
+                candidates.append({"tag_id": item["tag_id"], "score": item.get("score")})
             elif "tags" in item:
                 # 旧格式（嵌套）: {"id": 1, "tags": [{"tag_id": 1, "score": 0.9}]}
                 matched_tags = item.get("tags", [])
-                if isinstance(matched_tags, list):
-                    if not matched_tags:
-                        skipped_empty += 1
-                        continue
-                    candidates.extend(matched_tags)
+                if not isinstance(matched_tags, list):
+                    raise ValueError("分类 tags 必须为数组")
+                if not matched_tags:
+                    skipped_empty += 1
+                    continue
+                candidates.extend(matched_tags)
+            else:
+                raise ValueError("分类条目缺少标签")
 
             if not candidates:
                 skipped_empty += 1
@@ -461,18 +457,15 @@ class AIFilter:
 
             for tag_match in candidates:
                 if not isinstance(tag_match, dict):
-                    continue
+                    raise ValueError("分类标签必须为对象")
                 tag_id = tag_match.get("tag_id")
-                if tag_id not in tag_id_set:
-                    skipped_tag_ids += 1
-                    continue
+                if type(tag_id) is not int or tag_id not in tag_id_set:
+                    raise ValueError("分类响应包含未知标签 ID")
 
-                score = tag_match.get("score", 0.5)
-                try:
-                    score = float(score)
-                    score = max(0.0, min(1.0, score))
-                except (ValueError, TypeError):
-                    score = 0.5
+                score = tag_match.get("score")
+                if type(score) not in (int, float) or not math.isfinite(score) or not 0 <= score <= 1:
+                    raise ValueError("分类相关度分数无效")
+                score = float(score)
 
                 if score > best_score:
                     best_score = score

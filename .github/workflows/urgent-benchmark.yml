@@ -1,0 +1,42 @@
+name: Urgent News Accuracy Benchmark
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: urgent-benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --frozen --no-dev
+      - name: Offline safety checks
+        run: uv run --no-sync python benchmarks/run_urgent_benchmark.py --output benchmark-offline.json
+      - name: Live DeepSeek benchmark
+        env:
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_MODEL: ${{ secrets.AI_MODEL }}
+          AI_API_BASE: ${{ secrets.AI_API_BASE }}
+        run: uv run --no-sync python benchmarks/run_urgent_benchmark.py --live --output benchmark-live.json
+      - name: Publish report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: urgent-benchmark-results
+          path: benchmark-*.json
+          if-no-files-found: ignore
+          retention-days: 7
