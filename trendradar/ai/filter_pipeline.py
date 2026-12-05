@@ -154,6 +154,15 @@ class AIFilterPipeline:
         # 7. 结束批量模式
         self.storage.end_batch()
 
+        # 紧急模式下任意分类批次失败，都不将本轮结果标记为筛选成功。
+        # 已成功分类的数据仍保存，失败的批次保持待重试。
+        if effective_interests_file == "urgent.txt" and (
+            len(succeeded_news_ids) != len(pending_news)
+            or len(succeeded_rss_ids) != len(pending_rss)
+        ):
+            print("[紧急筛选] 存在分类失败批次，本轮禁止通知")
+            return AIFilterResult(success=False, error="紧急筛选存在未完成批次")
+
         # 8. 查询并组装返回结果
         all_results = self.storage.get_active_ai_filter_results(interests_file=effective_interests_file)
 

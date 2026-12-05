@@ -70,6 +70,7 @@ class NewsAnalyzer:
         self.filter_method = None  # None=使用全局配置 ctx.filter_method
         self.interests_file = None  # None=使用全局配置 ai_filter.interests_file
         self.search_file = None     # None=使用全局配置 web_search.queries_file
+        self._urgent_filter_ok = False  # 本轮紧急筛选成功才允许进入通知判断
         self.rank_threshold = self.ctx.rank_threshold
         self.is_github_actions = os.environ.get("GITHUB_ACTIONS") == "true"
         self.is_docker_container = self._detect_docker_environment()
@@ -680,11 +681,24 @@ class NewsAnalyzer:
     ) -> Tuple[List[Dict], Optional[str], Optional[AIAnalysisResult], Optional[List[Dict]], Optional[Dict], Optional[List[Dict]], Optional[List[Dict]], Optional[List[Dict]]]:
         """统一的分析流水线：数据处理 → 统计计算（关键词/AI筛选）→ AI分析 → HTML生成"""
 
-        # 根据筛选策略选择数据处理方式
-        if self.filter_method == "ai" and (data_source or rss_items):
+        # 紧急模式只接受 AI 筛选后的热榜与 RSS，不允许搜索缓存或独立展示区绕过筛选。
+        urgent_mode = self.filter_method == "ai" and self.interests_file == "urgent.txt"
+        self._urgent_filter_ok = False
+        if urgent_mode:
+            search_items = search_new_items = standalone_data = None
+            print("[紧急筛选] 使用 urgent.txt；排除独立展示与联网搜索缓存")
+
+        # 即使 RSS 关键词预筛选无命中，紧急模式仍应检查数据库中的待分类新闻。
+        if self.filter_method == "ai" and (urgent_mode or data_source or rss_items):
             # === AI 筛选策略 ===
             print("[筛选] 使用 AI 智能筛选策略")
-            ai_filter_result = self.ctx.run_ai_filter(interests_file=self.interests_file)
+            try:
+                ai_filter_result = self.ctx.run_ai_filter(interests_file=self.interests_file)
+            except Exception as exc:
+                if not urgent_mode:
+                    raise
+                print(f"[紧急筛选] 筛选异常: {type(exc).__name__}，本轮禁止通知")
+                ai_filter_result = None
 
             if ai_filter_result and ai_filter_result.success:
                 print(f"[筛选] AI 筛选完成: {ai_filter_result.total_matched} 条匹配, {len(ai_filter_result.tags)} 个标签")
@@ -699,15 +713,34 @@ class NewsAnalyzer:
                 # 不因 AI 命中为空而回退到关键词结果）
                 rss_items = ai_rss_stats
                 rss_new_items = ai_rss_new_stats
+                if urgent_mode:
+                    self._urgent_filter_ok = True
+                    # 仅记录本轮增量、高分候选，便于静默期间人工验收。
+                    candidates = (stats or []) + (rss_items or [])
+                    candidate_keys = set()
+                    for group in candidates:
+                        for item in group.get("titles", []):
+                            title = " ".join(str(item.get("title", "")).split())
+                            source = " ".join(str(item.get("source_name", "")).split())
+                            key = (source, title)
+                            if key not in candidate_keys:
+                                candidate_keys.add(key)
+                                print(f"[紧急候选] [{source[:80]}] {title[:300]}")
+                    print(f"[紧急筛选] 本轮高分增量候选: {len(candidate_keys)} 条（尚未核实，不等于 P0）")
             else:
-                # AI 筛选失败，回退到关键词匹配
                 error_msg = ai_filter_result.error if ai_filter_result else "未知错误"
-                print(f"[筛选] AI 筛选失败: {error_msg}，回退到关键词匹配")
-                stats, total_titles = self.ctx.count_frequency(
-                    data_source, word_groups, filter_words,
-                    id_to_name, title_info, new_titles,
-                    mode=mode, global_filters=global_filters, quiet=quiet,
-                )
+                if urgent_mode:
+                    print("[紧急筛选] AI 筛选失败，本轮禁止通知，不回退关键词")
+                    stats, total_titles = [], sum(len(titles) for titles in data_source.values())
+                    rss_items = rss_new_items = None
+                else:
+                    # 普通模式保留上游回退行为。
+                    print(f"[筛选] AI 筛选失败: {error_msg}，回退到关键词匹配")
+                    stats, total_titles = self.ctx.count_frequency(
+                        data_source, word_groups, filter_words,
+                        id_to_name, title_info, new_titles,
+                        mode=mode, global_filters=global_filters, quiet=quiet,
+                    )
         elif data_source:
             # === 关键词匹配策略（默认）===
             stats, total_titles = self.ctx.count_frequency(
@@ -718,6 +751,9 @@ class NewsAnalyzer:
         else:
             stats, total_titles = [], 0
 
+        if urgent_mode:
+            # 原始新增标题未经过 AI 阈值筛选，不进入紧急报告的新增区域。
+            new_titles = {}
         self._hotlist_total_count = total_titles
 
         # 如果是 platform 模式，转换数据结构
@@ -737,7 +773,7 @@ class NewsAnalyzer:
             or (ai_config.get("INCLUDE_WEB_SEARCH", True) and search_items)
             or (ai_config.get("INCLUDE_STANDALONE", False) and standalone_data)
         )
-        if ai_config.get("ENABLED", False) and has_ai_input:
+        if not urgent_mode and ai_config.get("ENABLED", False) and has_ai_input:
             # 获取模式策略来确定报告类型
             mode_strategy = self._get_mode_strategy()
             report_type = mode_strategy["report_type"]
@@ -843,6 +879,15 @@ class NewsAnalyzer:
         schedule: ResolvedSchedule = None,
     ) -> bool:
         """统一的通知发送逻辑，包含所有判断条件，支持热榜+RSS+联网搜索合并推送+AI分析+独立展示区"""
+        urgent_mode = self.filter_method == "ai" and self.interests_file == "urgent.txt"
+        if urgent_mode:
+            if not getattr(self, "_urgent_filter_ok", False) or mode != "incremental":
+                print("[紧急筛选] 未通过本轮筛选或不是增量模式，禁止通知")
+                return False
+            # 通知边界再次阻断未经 AI 筛选的原始新增、搜索、独立展示和完整 AI 摘要。
+            new_titles = {}
+            search_items = search_new_items = standalone_data = ai_result = None
+            current_results = None
         has_notification = self._has_notification_configured()
         cfg = self.ctx.config
 
@@ -888,7 +933,7 @@ class NewsAnalyzer:
                     print(f"[推送] 调度器: 时间段 {schedule.period_name or schedule.period_key} 今天首次推送")
 
             # AI 分析：优先使用传入的结果，避免重复分析
-            if ai_result is None:
+            if ai_result is None and not urgent_mode:
                 ai_config = cfg.get("AI_ANALYSIS", {})
                 if ai_config.get("ENABLED", False):
                     ai_result = self._run_ai_analysis(
