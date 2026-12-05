@@ -118,7 +118,7 @@ rss:
 #   - 默认内置 DeepSeek 搜索引擎，后续也可接入其他搜索服务
 # ===============================================================
 web_search:
-  enabled: false                      # 是否开启联网搜索（true=开启, false=关闭，默认关闭）
+  enabled: true                      # 是否开启联网搜索（true=开启, false=关闭，默认关闭）
   provider: "deepseek"                # 搜索引擎（默认 deepseek，后续可扩展其他引擎）
   queries_file: ""                    # 搜索任务文件（留空默认用 config/search_queries.txt）
                                       # 自定义文件可放到 config/custom/search/ 目录，直接填文件名即可
@@ -460,8 +460,8 @@ ai_translation:
   scope:
     hotlist: false                  # 翻译热榜标题（true=翻译, false=不翻译）
     rss: true                       # 翻译 RSS 标题（true=翻译, false=不翻译）
-    web_search: false               # 翻译联网搜索标题与摘要（true=翻译, false=不翻译，搜外文资料时可开启）
-    standalone: true                # 翻译独立展示区标题（true=翻译, false=不翻译）
+    web_search: true               # 翻译联网搜索标题与摘要（true=翻译, false=不翻译，搜外文资料时可开启）
+    standalone: flase               # 翻译独立展示区标题（true=翻译, false=不翻译）
 
 
 # ===============================================================
