@@ -105,7 +105,11 @@ class AIClient:
 
         # 提取响应内容
         # 某些模型/提供商返回 list（内容块）而非 str，统一转为 str
-        content = response.choices[0].message.content
+        choice = response.choices[0]
+        content = choice.message.content
+        # Only log metadata, not reasoning, prompts or credentials.
+        if not content:
+            print(f"[AI] Empty response content; finish_reason={getattr(choice, 'finish_reason', None)}")
         if isinstance(content, list):
             content = "\n".join(
                 item.get("text", str(item)) if isinstance(item, dict) else str(item)

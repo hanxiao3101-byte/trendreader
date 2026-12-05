@@ -44,6 +44,16 @@ class AIFilter:
         get_time_func: Callable,
         debug: bool = False,
     ):
+        # Keep report-analysis settings unchanged. Classification needs concise JSON,
+        # not a reasoning trace that can exhaust the output budget.
+        ai_config = dict(ai_config)
+        if str(ai_config.get("MODEL", "")).startswith("deepseek/"):
+            extra = dict(ai_config.get("EXTRA_PARAMS") or {})
+            body = dict(extra.get("extra_body") or {})
+            body["thinking"] = {"type": "disabled"}
+            extra["extra_body"] = body
+            extra.pop("reasoning_effort", None)
+            ai_config["EXTRA_PARAMS"] = extra
         self.client = AIClient(ai_config)
         self.filter_config = filter_config
         self.batch_size = filter_config.get("BATCH_SIZE", 200)

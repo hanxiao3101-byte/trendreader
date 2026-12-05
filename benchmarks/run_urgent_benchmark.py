@@ -179,12 +179,21 @@ def main():
             result["tags"] = tags
             primary = [x for x in cases if x["kind"] != "duplicate"]
             duplicates = [x for x in cases if x["kind"] == "duplicate"]
-            # Two independent batches; no event history is supplied.
-            if len(primary) > int(config.get("BATCH_SIZE", 200)) or len(duplicates) > int(config.get("BATCH_SIZE", 200)):
-                raise RuntimeError("Dataset exceeds production batch size")
-            rows = classify(f, primary, tags, interests)
-            time.sleep(max(0, int(config.get("BATCH_INTERVAL", 2))))
-            duplicate_rows = classify(f, duplicates, tags, interests)
+            # Match production batch size; shuffle before splitting to mix controls.
+            random.Random(1729).shuffle(primary)
+            size = max(1, int(config.get("BATCH_SIZE", 200)))
+            interval = max(0, int(config.get("BATCH_INTERVAL", 2)))
+            rows = []
+            for i in range(0, len(primary), size):
+                if i:
+                    time.sleep(interval)
+                rows.extend(classify(f, primary[i:i + size], tags, interests))
+            time.sleep(interval)
+            duplicate_rows = []
+            for i in range(0, len(duplicates), size):
+                if i:
+                    time.sleep(interval)
+                duplicate_rows.extend(classify(f, duplicates[i:i + size], tags, interests))
             result["rows"] = rows + duplicate_rows
             result["metrics"] = {str(t): metric(rows, t) for t in sorted({.7, .8, .9, .95, threshold})}
             result["duplicate_candidates"] = sum(x["score"] is not None and x["score"] >= threshold for x in duplicate_rows)
