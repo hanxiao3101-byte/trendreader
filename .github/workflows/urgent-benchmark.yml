@@ -26,6 +26,10 @@ jobs:
         run: uv sync --frozen --no-dev
       - name: Offline safety checks
         run: uv run --no-sync python benchmarks/run_urgent_benchmark.py --output benchmark-offline.json
+      - name: Evidence review safety checks
+        env:
+          LITELLM_LOCAL_MODEL_COST_MAP: "True"
+        run: uv run --no-sync python -m unittest discover -s tests -p test_urgent_review.py -v
       - name: Live DeepSeek benchmark
         env:
           AI_API_KEY: ${{ secrets.AI_API_KEY }}

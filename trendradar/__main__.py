@@ -71,6 +71,7 @@ class NewsAnalyzer:
         self.interests_file = None  # None=使用全局配置 ai_filter.interests_file
         self.search_file = None     # None=使用全局配置 web_search.queries_file
         self._urgent_filter_ok = False  # 本轮紧急筛选成功才允许进入通知判断
+        self._urgent_review_ok = False
         self.rank_threshold = self.ctx.rank_threshold
         self.is_github_actions = os.environ.get("GITHUB_ACTIONS") == "true"
         self.is_docker_container = self._detect_docker_environment()
@@ -684,6 +685,7 @@ class NewsAnalyzer:
         # 紧急模式只接受 AI 筛选后的热榜与 RSS，不允许搜索缓存或独立展示区绕过筛选。
         urgent_mode = self.filter_method == "ai" and self.interests_file == "urgent.txt"
         self._urgent_filter_ok = False
+        self._urgent_review_ok = False
         if urgent_mode:
             search_items = search_new_items = standalone_data = None
             print("[紧急筛选] 使用 urgent.txt；排除独立展示与联网搜索缓存")
@@ -727,6 +729,15 @@ class NewsAnalyzer:
                                 candidate_keys.add(key)
                                 print(f"[紧急候选] [{source[:80]}] {title[:300]}")
                     print(f"[紧急筛选] 本轮高分增量候选: {len(candidate_keys)} 条（尚未核实，不等于 P0）")
+                    try:
+                        from trendradar.ai.urgent_review import review_groups
+                        stats, rss_items = review_groups(self.ctx.config, stats, rss_items)
+                        # Incremental RSS is already restricted to new items.
+                        rss_new_items = rss_items
+                        self._urgent_review_ok = True
+                    except Exception as exc:
+                        print(f"[紧急复核] 复核失败: {type(exc).__name__}，本轮禁止通知")
+                        stats, rss_items, rss_new_items = [], [], []
             else:
                 error_msg = ai_filter_result.error if ai_filter_result else "未知错误"
                 if urgent_mode:
@@ -883,6 +894,9 @@ class NewsAnalyzer:
         if urgent_mode:
             if not getattr(self, "_urgent_filter_ok", False) or mode != "incremental":
                 print("[紧急筛选] 未通过本轮筛选或不是增量模式，禁止通知")
+                return False
+            if not getattr(self, "_urgent_review_ok", False):
+                print("[紧急复核] 未完成证据复核，禁止通知")
                 return False
             # 通知边界再次阻断未经 AI 筛选的原始新增、搜索、独立展示和完整 AI 摘要。
             new_titles = {}

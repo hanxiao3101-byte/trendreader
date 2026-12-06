@@ -1,0 +1,125 @@
+{
+  "description": "Regression examples from actual user-reported alert headlines; editorial precheck expectations, not verified news facts; fixture for review, not currently included in live benchmark metrics.",
+  "cases": [
+    {
+      "id": 1,
+      "title": "英国军情六处警告：AI越强大就越危险 大规模网络攻击威胁正在逼近",
+      "expected_precheck": "hold",
+      "expected_without_evidence": "hold",
+      "reason": "risk warning, no concrete event",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 2,
+      "title": "市值一夜蒸发逾1.8万亿 英伟达官宣：推迟提交季度10-Q文件",
+      "expected_precheck": "verify",
+      "expected_without_evidence": "hold",
+      "reason": "potential material filing event; freshness and official evidence required",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 3,
+      "title": "【早报】美股三大指数集体收跌，金银大涨；英伟达确认推迟提交季度10-Q文件",
+      "expected_precheck": "duplicate",
+      "expected_without_evidence": "hold",
+      "reason": "same filing event",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 4,
+      "title": "大摩下调宁德时代目标价12%：降价换出清，2027年是盈利低点",
+      "expected_precheck": "hold",
+      "expected_without_evidence": "hold",
+      "reason": "analyst target",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 5,
+      "title": "顶尖英伟达GPU价格首次“环比下跌”，需求崩了吗？马斯克：现在有2个“算力市场”",
+      "expected_precheck": "hold",
+      "expected_without_evidence": "hold",
+      "reason": "market commentary",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 6,
+      "title": "伯恩斯坦：DeepSeek+华为联手，击穿了英伟达CUDA的在中国的护城河！",
+      "expected_precheck": "hold",
+      "expected_without_evidence": "hold",
+      "reason": "analyst opinion",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 7,
+      "title": "美股收盘：AI交易再遭重击 英伟达领衔芯片股大跌 三大指数集体收低",
+      "expected_precheck": "hold",
+      "expected_without_evidence": "hold",
+      "reason": "market roundup",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 8,
+      "title": "【早报】字节Seed：国产卡未来会为大规模训练提供关键支撑；台积电：公司已没有额外晶圆产能可供分配",
+      "expected_precheck": "hold",
+      "expected_without_evidence": "hold",
+      "reason": "roundup; no sufficiently specific new material event",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 9,
+      "title": "美国11月非农爆冷减少6000人 美联储明年加息节奏添变数",
+      "expected_precheck": "verify",
+      "expected_without_evidence": "hold",
+      "reason": "potential macro surprise; verify official data and surprise",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 10,
+      "title": "“负非农”难逆加息剧本！美联储下周加完明年还得接着加？",
+      "expected_precheck": "hold",
+      "expected_without_evidence": "hold",
+      "reason": "forecast",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 11,
+      "title": "过去3天，12亿美元，“至少7年没动过”的比特币“异动”！“币圈”慌了",
+      "expected_precheck": "hold",
+      "expected_without_evidence": "hold",
+      "reason": "asset transfers",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 12,
+      "title": "一则传闻引爆币圈恐慌！比特币加速“失血”，原因找到了？",
+      "expected_precheck": "hold",
+      "expected_without_evidence": "hold",
+      "reason": "rumor",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 13,
+      "title": "AI抛售潮席卷华尔街 金价大幅反弹比特币失守5万美元 | 环球市场",
+      "expected_precheck": "hold",
+      "expected_without_evidence": "hold",
+      "reason": "market roundup",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 14,
+      "title": "OpenAI和Anthropic罕见联合确认“攻破密码学底层，研究成果已封存”，给出“后量子转移”6个月大限",
+      "expected_precheck": "verify",
+      "expected_without_evidence": "hold",
+      "reason": "extraordinary claim; require actual evidence and scope",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    },
+    {
+      "id": 15,
+      "title": "能源大臣对CNBC表示，霍尔木兹海峡的中断已使卡塔尔损失“数十亿又数十亿美元”",
+      "expected_precheck": "hold",
+      "expected_without_evidence": "hold",
+      "reason": "comment on cumulative losses, not new event by itself",
+      "origin": "user-reported 2026-12-06 alert; not independently authenticated"
+    }
+  ]
+}
