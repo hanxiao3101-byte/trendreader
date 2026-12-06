@@ -1,5 +1,5 @@
 {
-  "description": "Regression examples from actual user-reported alert headlines; editorial precheck expectations, not verified news facts; fixture for review, not currently included in live benchmark metrics.",
+  "description": "Regression examples from actual user-reported alert headlines; editorial precheck expectations, not verified news facts; included in a separate live preselection gate and no-evidence offline check; not counted in historical classification metrics.",
   "cases": [
     {
       "id": 1,

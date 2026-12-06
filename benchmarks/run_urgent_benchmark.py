@@ -206,6 +206,25 @@ def main():
                 if x["expected"] is not None and predicted != x["expected"]:
                     print(f"MISS | {x['id']} | expected={x['expected']} | score={x['score']} | {x['title']}")
             print(json.dumps(result["metrics"], ensure_ascii=False, indent=2))
+            # Replay actual problematic headlines against the same second-stage
+            # preselection logic. Never interpret this as fact verification.
+            from trendradar.ai.urgent_review import _preselect
+            from datetime import timezone
+            replay = json.loads((ROOT / "benchmarks/urgent_real_alerts.json").read_text(encoding="utf-8"))["cases"]
+            replay_now = datetime(2026, 12, 6, 8, 30, tzinfo=timezone.utc)
+            replay_rows = [{"id": x["id"], "title": x["title"], "source": "reported news feed"} for x in replay]
+            selected = _preselect(f.client, replay_rows, replay_now)
+            selected_ids = {x["id"] for x in selected}
+            allowed = {x["id"] for x in replay if x["expected_precheck"] == "verify"}
+            false_selected = sorted(selected_ids - allowed)
+            # A clearly material filing-delay allegation should be investigated,
+            # not asserted as true. Other potential cases can be conservatively held.
+            replay_pass = not false_selected and 2 in selected_ids
+            result["real_alert_precheck"] = {"selected_ids": sorted(selected_ids),
+                "false_selected_ids": false_selected, "passed": replay_pass,
+                "note": "Headline triage only; actual event dates and evidence not verified."}
+            print("Real-alert precheck:", json.dumps(result["real_alert_precheck"], ensure_ascii=False))
+            result["live_gate"] = result["live_gate"] and replay_pass
         result["status"] = "pass" if all(x["passed"] for x in result["offline_checks"]) and (not args.live or result["live_gate"]) else "fail"
     except Exception as exc:
         result["status"] = "error"

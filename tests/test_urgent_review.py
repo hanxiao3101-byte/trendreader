@@ -3,6 +3,7 @@ import json
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from pathlib import Path
 from unittest.mock import Mock
 from trendradar.ai.urgent_review import review_groups, _publisher, _recent
 from trendradar.__main__ import NewsAnalyzer
@@ -70,6 +71,19 @@ class UrgentReviewTests(unittest.TestCase):
         c.chat.side_effect = ["not JSON"]
         with self.assertRaises(ValueError):
             review_groups({},GROUP,[],client=c,provider=p,now=NOW)
+
+    def test_real_alerts_without_evidence_all_silent(self):
+        path = Path(__file__).resolve().parents[1] / "benchmarks" / "urgent_real_alerts.json"
+        cases = json.loads(path.read_text(encoding="utf-8"))["cases"]
+        self.assertEqual(len(cases), 15)
+        group = [{"word": "replay", "count": len(cases), "titles": [
+            {"title": x["title"], "source_name": "reported feed"} for x in cases]}]
+        c,p = fake()
+        c.chat.side_effect = [json.dumps([{"id": x["id"], "query": "test query"}
+            for x in cases if x["expected_precheck"] == "verify"])]
+        p.search.return_value = []
+        self.assertEqual(review_groups({},group,[],client=c,provider=p,now=NOW),([],[]))
+        p.fetch.assert_not_called()
 
     def test_second_gate_blocks_notification(self):
         a=NewsAnalyzer.__new__(NewsAnalyzer)
