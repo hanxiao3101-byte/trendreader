@@ -397,13 +397,13 @@ presets:
 
 custom:
   name: "美股金融情报"
-  description: "工作日盘前简报，其他时间仅推送AI筛选的重大事件候选"
+  description: "工作日盘前简报，其他时间静默监控及重大事件复核"
 
   default:
     collect: true
     search: false
     analyze: false
-    push: true
+    push: false
     report_mode: "incremental"
     filter_method: "ai"
     interests_file: "urgent.txt"
