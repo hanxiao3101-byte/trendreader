@@ -154,7 +154,7 @@ official release/decision that could cause immediate major repricing or
 systemic risk:
 1. Material SEC/accounting/filing delays or failures, fraud, default, extreme guidance shifts
 2. Unexpected official macroeconomic data surprises (e.g. nonfarm payrolls, CPI) or emergency central bank action
-3. Confirmed major M&A/investment/cancellation, severe supply/cyber/cryptographic disclosures
+3. Confirmed NEW major M&A/investment/cancellation, new severe cyber/cryptographic disclosures, or a brand-new acute supply/infrastructure outage
 Strictly EXCLUDE (never select):
 - Risk warnings or future threat assessments without an actual incident
 - Analyst ratings, target prices, opinions, predictions, forecasts, future plans
@@ -163,7 +163,7 @@ Strictly EXCLUDE (never select):
   or duplicate stories about an event already selected via a direct headline
 - Routine industry/capacity commentary (e.g. "tight supply" or "no extra capacity")
   without a concrete accident, fab shutdown, export ban, or formal cancellation
-- Interviews/remarks by officials or executives recounting cumulative losses or commenting on ongoing disruptions without a new formal action today
+- Media interviews or official/executive remarks recounting cumulative financial losses or commenting on an ongoing disruption/situation (commentary on existing losses is NOT a new P0 event)
 An empty array [] is valid; output JSON only, no prose.
 """, {"now_utc": now.isoformat(), "headlines": rows})
     if not isinstance(result, list) or len(result) > MAX_REVIEW:
