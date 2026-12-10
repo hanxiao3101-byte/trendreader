@@ -151,7 +151,7 @@ class UrgentReviewTests(unittest.TestCase):
         self.assertEqual(len(sent_payload["headlines"]), MAX_INPUT)
         self.assertEqual(sent_payload["headlines"][0]["title"], f"Item {MAX_INPUT + 4}")
 
-    def test_morning_brief_schedule_window_and_default_silence(self):
+    def test_morning_brief_schedule_window_and_default_urgent_push(self):
         timeline = yaml.safe_load((ROOT / "config/timeline.yaml").read_text(encoding="utf-8"))
         cfg = yaml.safe_load((ROOT / "config/config.yaml").read_text(encoding="utf-8"))
         self.assertFalse(cfg["ai_translation"]["scope"]["standalone"])
@@ -172,7 +172,8 @@ class UrgentReviewTests(unittest.TestCase):
                     lambda: datetime(2026, 12, 10, 10, 30),  # Thursday 10:30 EST
                 ).resolve()
                 self.assertIsNone(sched_after.period_key)
-                self.assertFalse(sched_after.push)
+                self.assertTrue(sched_after.push)
+                self.assertFalse(sched_after.once_push)
                 self.assertEqual(sched_after.filter_method, "ai")
                 self.assertEqual(sched_after.interests_file, "urgent.txt")
 
@@ -181,7 +182,8 @@ class UrgentReviewTests(unittest.TestCase):
                     lambda: datetime(2026, 12, 12, 9, 0),  # Saturday 09:00 EST
                 ).resolve()
                 self.assertIsNone(sched_weekend.period_key)
-                self.assertFalse(sched_weekend.push)
+                self.assertTrue(sched_weekend.push)
+                self.assertFalse(sched_weekend.once_push)
             finally:
                 storage.cleanup()
 

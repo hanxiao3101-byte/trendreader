@@ -403,7 +403,7 @@ custom:
     collect: true
     search: false
     analyze: false
-    push: false
+    push: true
     report_mode: "incremental"
     filter_method: "ai"
     interests_file: "urgent.txt"
