@@ -152,6 +152,9 @@ could trigger immediate major repricing or systemic risk:
 - Confirmed major M&A/investment/cancellation, severe supply/cyber/cryptographic incidents
 Must EXCLUDE (do NOT select):
 - Opinions, analyst targets/ratings, predictions, forecasts, market roundups
+- Multi-topic morning/evening news digests or bullet roundups (e.g. "【早报】...；...")
+  mixing remarks, future plans, or routine supply/capacity commentary without a
+  confirmed discrete crisis, filing, policy shock, or formal transaction
 - Unverified rumors or speculative commentary
 - Interviews or remarks by officials/executives recounting cumulative losses or
   commenting on an ongoing disruption without a concrete new event/decision today
