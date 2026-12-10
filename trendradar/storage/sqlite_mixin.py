@@ -8,7 +8,7 @@ SQLite 存储 Mixin
 import json
 import sqlite3
 from abc import abstractmethod
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -817,6 +817,148 @@ class SQLiteStorageMixin:
         except Exception as e:
             print(f"[存储] 记录时间段执行失败: {e}")
             return False
+
+    # ========================================
+    # 紧急情报跨轮/跨日事件去重
+    # ========================================
+
+    @staticmethod
+    def _ensure_urgent_events_table(conn: sqlite3.Connection) -> None:
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS urgent_alert_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_key TEXT NOT NULL UNIQUE,
+                entity TEXT DEFAULT '',
+                event_type TEXT DEFAULT '',
+                event_date TEXT DEFAULT '',
+                headline TEXT DEFAULT '',
+                evidence_urls TEXT DEFAULT '[]',
+                status TEXT NOT NULL DEFAULT 'sent',
+                ttl_hours INTEGER NOT NULL DEFAULT 72,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            )
+        """)
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_urgent_alert_expires
+            ON urgent_alert_events(expires_at)
+        """)
+
+    def _get_recent_urgent_events_impl(
+        self, date: Optional[str] = None, lookback_days: int = 3
+    ) -> List[Dict[str, Any]]:
+        """读取今天及过去若干天内尚未过期的已推送紧急事件。"""
+        target_date = self._format_date_folder(date)
+        try:
+            base_dt = datetime.strptime(target_date, "%Y-%m-%d")
+        except ValueError:
+            base_dt = self._get_configured_time().replace(tzinfo=None)
+
+        now_utc = datetime.now(timezone.utc)
+        seen_keys: set = set()
+        events: List[Dict[str, Any]] = []
+
+        for offset in range(0, max(0, lookback_days) + 1):
+            check_date = (base_dt - timedelta(days=offset)).strftime("%Y-%m-%d")
+            if not self._db_exists(check_date, db_type="news"):
+                continue
+            try:
+                conn = self._get_connection(check_date, db_type="news")
+                cursor = conn.cursor()
+                cursor.execute("""
+                    SELECT name FROM sqlite_master
+                    WHERE type='table' AND name='urgent_alert_events'
+                """)
+                if not cursor.fetchone():
+                    continue
+                cursor.execute("""
+                    SELECT event_key, entity, event_type, event_date, headline,
+                           evidence_urls, status, ttl_hours, created_at, expires_at
+                    FROM urgent_alert_events
+                    WHERE status = 'sent'
+                    ORDER BY id DESC
+                """)
+                for row in cursor.fetchall():
+                    event_key = row[0]
+                    if not event_key or event_key in seen_keys:
+                        continue
+                    expires_at_str = row[9] or ""
+                    try:
+                        exp_dt = datetime.fromisoformat(expires_at_str.replace("Z", "+00:00"))
+                        if exp_dt.tzinfo is None:
+                            exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+                        if exp_dt <= now_utc:
+                            continue
+                    except ValueError:
+                        continue
+                    try:
+                        urls = json.loads(row[5] or "[]")
+                        if not isinstance(urls, list):
+                            urls = []
+                    except ValueError:
+                        urls = []
+                    seen_keys.add(event_key)
+                    events.append({
+                        "event_key": event_key,
+                        "entity": row[1] or "",
+                        "event_type": row[2] or "",
+                        "event_date": row[3] or "",
+                        "headline": row[4] or "",
+                        "evidence_urls": [str(u) for u in urls if u],
+                        "status": row[6] or "sent",
+                        "ttl_hours": int(row[7] or 72),
+                        "created_at": row[8] or "",
+                        "expires_at": expires_at_str,
+                    })
+            except Exception as e:
+                print(f"[存储] 读取历史紧急事件失败 ({check_date}): {e}")
+                continue
+        return events
+
+    def _record_urgent_events_impl(
+        self, events: List[Dict[str, Any]], date: Optional[str] = None
+    ) -> int:
+        """持久化已成功推送的紧急事件，避免跨轮和跨日重复通知。"""
+        if not events:
+            return 0
+        try:
+            conn = self._get_connection(date, db_type="news")
+            self._ensure_urgent_events_table(conn)
+            cursor = conn.cursor()
+            now_utc = datetime.now(timezone.utc)
+            saved = 0
+            for ev in events:
+                event_key = str(ev.get("event_key") or "").strip()
+                if not event_key:
+                    continue
+                ttl_hours = max(1, int(ev.get("ttl_hours") or 72))
+                created_at = str(ev.get("created_at") or now_utc.isoformat())
+                expires_at = str(ev.get("expires_at") or (now_utc + timedelta(hours=ttl_hours)).isoformat())
+                evidence_urls = ev.get("evidence_urls") or []
+                cursor.execute("""
+                    INSERT OR REPLACE INTO urgent_alert_events
+                    (event_key, entity, event_type, event_date, headline,
+                     evidence_urls, status, ttl_hours, created_at, expires_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    event_key,
+                    str(ev.get("entity") or ""),
+                    str(ev.get("event_type") or ""),
+                    str(ev.get("event_date") or ""),
+                    str(ev.get("headline") or "")[:400],
+                    json.dumps(list(evidence_urls), ensure_ascii=False),
+                    str(ev.get("status") or "sent"),
+                    ttl_hours,
+                    created_at,
+                    expires_at,
+                ))
+                saved += 1
+            conn.commit()
+            return saved
+        except Exception as e:
+            print(f"[存储] 记录紧急事件失败: {e}")
+            return 0
 
     # ========================================
     # RSS 数据存储

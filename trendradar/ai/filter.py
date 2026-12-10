@@ -32,6 +32,8 @@ class AIFilterResult:
     total_processed: int = 0     # 处理新闻总数
     success: bool = False
     error: str = ""
+    newly_analyzed_keys: set = field(default_factory=set)
+    deferred_analyzed: Optional[Dict[str, Any]] = field(default=None, repr=False)
 
 
 class AIFilter:

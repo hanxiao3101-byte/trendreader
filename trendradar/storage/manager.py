@@ -318,6 +318,14 @@ class StorageManager:
         """记录时间段的 action 执行"""
         return self.get_backend().record_period_execution(date_str, period_key, action)
 
+    def get_recent_urgent_events(self, date: Optional[str] = None, lookback_days: int = 3) -> list:
+        """获取近期未过期的已推送紧急事件（用于跨轮/跨日去重）"""
+        return self.get_backend().get_recent_urgent_events(date, lookback_days=lookback_days)
+
+    def record_urgent_events(self, events: list, date: Optional[str] = None) -> int:
+        """持久化已推送的紧急事件"""
+        return self.get_backend().record_urgent_events(events, date)
+
     # === AI 智能筛选存储操作 ===
 
     def begin_batch(self):

@@ -524,14 +524,36 @@ class AppContext:
             get_time_func=self.get_time,
         )
 
-    def run_ai_filter(self, interests_file: Optional[str] = None) -> Optional[AIFilterResult]:
+    def run_ai_filter(
+        self,
+        interests_file: Optional[str] = None,
+        defer_analyzed_commit: bool = False,
+    ) -> Optional[AIFilterResult]:
         """执行 AI 智能筛选完整流程"""
         if not self.ai_filter_enabled:
             return None
         try:
-            return self._get_ai_filter_pipeline().run(interests_file)
+            return self._get_ai_filter_pipeline().run(
+                interests_file, defer_analyzed_commit=defer_analyzed_commit
+            )
         except _TagExtractionError:
             return AIFilterResult(success=False, error="标签提取失败")
+
+    def commit_ai_filter_analyzed(self, result: Optional[AIFilterResult]) -> None:
+        """提交延迟保存的 AI 筛选已分析标记"""
+        self._get_ai_filter_pipeline().commit_analyzed_result(result)
+
+    def get_recent_urgent_events(self, lookback_days: int = 3) -> List[Dict]:
+        """获取近期未过期的已推送紧急事件（用于跨轮/跨日去重）"""
+        return self.get_storage_manager().get_recent_urgent_events(
+            date=self.format_date(), lookback_days=lookback_days
+        )
+
+    def record_urgent_events(self, events: List[Dict]) -> int:
+        """持久化已推送的紧急事件"""
+        return self.get_storage_manager().record_urgent_events(
+            events, date=self.format_date()
+        )
 
     def convert_ai_filter_to_report_data(
         self,

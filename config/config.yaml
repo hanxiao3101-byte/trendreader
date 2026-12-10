@@ -461,7 +461,7 @@ ai_translation:
     hotlist: false                  # 翻译热榜标题（true=翻译, false=不翻译）
     rss: true                       # 翻译 RSS 标题（true=翻译, false=不翻译）
     web_search: true               # 翻译联网搜索标题与摘要（true=翻译, false=不翻译，搜外文资料时可开启）
-    standalone: flase               # 翻译独立展示区标题（true=翻译, false=不翻译）
+    standalone: false               # 翻译独立展示区标题（true=翻译, false=不翻译）
 
 
 # ===============================================================

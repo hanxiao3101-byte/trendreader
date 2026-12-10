@@ -457,6 +457,15 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
 
         return False
 
+    def get_recent_urgent_events(self, date: Optional[str] = None, lookback_days: int = 3) -> List[Dict]:
+        return self._get_recent_urgent_events_impl(date, lookback_days=lookback_days)
+
+    def record_urgent_events(self, events: List[Dict], date: Optional[str] = None) -> int:
+        count = self._record_urgent_events_impl(events, date)
+        if count > 0:
+            self._upload_sqlite(date)
+        return count
+
     # ========================================
     # RSS 数据存储方法
     # ========================================

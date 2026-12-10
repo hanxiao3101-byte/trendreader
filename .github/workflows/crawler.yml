@@ -40,6 +40,8 @@ on:
 
     - cron: "30 */2 * * *"
       timezone: "America/New_York"
+    - cron: "45 7 * * 1-5"
+      timezone: "America/New_York"
 
 
   workflow_dispatch:

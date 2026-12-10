@@ -61,7 +61,11 @@ class AIFilterPipeline:
                     pass
         return result
 
-    def run(self, interests_file: Optional[str] = None) -> Optional[AIFilterResult]:
+    def run(
+        self,
+        interests_file: Optional[str] = None,
+        defer_analyzed_commit: bool = False,
+    ) -> Optional[AIFilterResult]:
         """
         执行 AI 智能筛选完整流程
 
@@ -145,23 +149,25 @@ class AIFilterPipeline:
             ai_filter, pending_news, pending_rss, active_tags, interests_content, filter_config,
         )
 
+        # 紧急模式下任意分类批次失败，都不保存本轮结果/已分析标记，避免下轮因 is_new 失效而漏报。
+        has_failed_batch = (
+            len(succeeded_news_ids) != len(pending_news)
+            or len(succeeded_rss_ids) != len(pending_rss)
+        )
+        if effective_interests_file == "urgent.txt" and has_failed_batch:
+            self.storage.end_batch()
+            print("[紧急筛选] 存在分类失败批次，本轮禁止通知且未提交分析标记以便下次重试")
+            return AIFilterResult(success=False, error="紧急筛选存在未完成批次")
+
         # 6. 保存结果
-        self._save_results(
+        deferred = self._save_results(
             total_results, succeeded_news_ids, succeeded_rss_ids,
             effective_interests_file, current_hash,
+            defer_analyzed_commit=defer_analyzed_commit,
         )
 
         # 7. 结束批量模式
         self.storage.end_batch()
-
-        # 紧急模式下任意分类批次失败，都不将本轮结果标记为筛选成功。
-        # 已成功分类的数据仍保存，失败的批次保持待重试。
-        if effective_interests_file == "urgent.txt" and (
-            len(succeeded_news_ids) != len(pending_news)
-            or len(succeeded_rss_ids) != len(pending_rss)
-        ):
-            print("[紧急筛选] 存在分类失败批次，本轮禁止通知")
-            return AIFilterResult(success=False, error="紧急筛选存在未完成批次")
 
         # 8. 查询并组装返回结果
         all_results = self.storage.get_active_ai_filter_results(interests_file=effective_interests_file)
@@ -178,7 +184,40 @@ class AIFilterPipeline:
             for key, count in sorted(tag_counts.items()):
                 print(f"[AI筛选][DEBUG]   {key}: {count} 条")
 
-        return self._build_filter_result(all_results, active_tags, total_pending)
+        result = self._build_filter_result(all_results, active_tags, total_pending)
+        result.newly_analyzed_keys = (
+            {("hotlist", nid) for nid in succeeded_news_ids}
+            | {("rss", rid) for rid in succeeded_rss_ids}
+        )
+        result.deferred_analyzed = deferred
+        return result
+
+    def commit_analyzed_result(self, result: Optional[AIFilterResult]) -> None:
+        """在复核与通知流程确认无异常后，提交延迟的已分析新闻标记。"""
+        if not result or not result.deferred_analyzed:
+            return
+        payload = result.deferred_analyzed
+        self.storage.begin_batch()
+        try:
+            if payload["succeeded_news_ids"]:
+                self.storage.save_analyzed_news(
+                    payload["succeeded_news_ids"], "hotlist",
+                    payload["effective_interests_file"], payload["current_hash"],
+                    payload["matched_hotlist_ids"],
+                )
+            if payload["succeeded_rss_ids"]:
+                self.storage.save_analyzed_news(
+                    payload["succeeded_rss_ids"], "rss",
+                    payload["effective_interests_file"], payload["current_hash"],
+                    payload["matched_rss_ids"],
+                )
+            total_analyzed = len(payload["succeeded_news_ids"]) + len(payload["succeeded_rss_ids"])
+            total_matched = len(payload["matched_hotlist_ids"]) + len(payload["matched_rss_ids"])
+            if total_analyzed:
+                print(f"[AI筛选] 已记录 {total_analyzed} 条新闻分析状态 (匹配 {total_matched}, 不匹配 {total_analyzed - total_matched})")
+        finally:
+            self.storage.end_batch()
+            result.deferred_analyzed = None
 
     def _handle_tag_update(
         self,
@@ -375,7 +414,11 @@ class AIFilterPipeline:
 
         return total_results, succeeded_news_ids, succeeded_rss_ids
 
-    def _save_results(self, total_results, succeeded_news_ids, succeeded_rss_ids, effective_interests_file, current_hash):
+    def _save_results(
+        self, total_results, succeeded_news_ids, succeeded_rss_ids,
+        effective_interests_file, current_hash,
+        defer_analyzed_commit: bool = False,
+    ):
         if total_results:
             saved = self.storage.save_ai_filter_results(total_results)
             print(f"[AI筛选] 保存 {saved} 条分类结果")
@@ -384,6 +427,16 @@ class AIFilterPipeline:
 
         matched_hotlist_ids = {r["news_item_id"] for r in total_results if r.get("source_type") == "hotlist"}
         matched_rss_ids = {r["news_item_id"] for r in total_results if r.get("source_type") == "rss"}
+
+        if defer_analyzed_commit:
+            return {
+                "succeeded_news_ids": list(succeeded_news_ids),
+                "succeeded_rss_ids": list(succeeded_rss_ids),
+                "effective_interests_file": effective_interests_file,
+                "current_hash": current_hash,
+                "matched_hotlist_ids": matched_hotlist_ids,
+                "matched_rss_ids": matched_rss_ids,
+            }
 
         if succeeded_news_ids:
             self.storage.save_analyzed_news(
@@ -401,6 +454,7 @@ class AIFilterPipeline:
             total_analyzed = len(succeeded_news_ids) + len(succeeded_rss_ids)
             total_matched = len(matched_hotlist_ids) + len(matched_rss_ids)
             print(f"[AI筛选] 已记录 {total_analyzed} 条新闻分析状态 (匹配 {total_matched}, 不匹配 {total_analyzed - total_matched})")
+        return None
 
     def _build_filter_result(
         self,
@@ -444,6 +498,7 @@ class AIFilterPipeline:
             seen_titles[tag_name].add(title)
 
             tag_groups[tag_name]["items"].append({
+                "news_item_id": r.get("news_item_id"),
                 "title": title,
                 "source_id": r.get("source_id", ""),
                 "source_name": r.get("source_name", ""),
@@ -550,11 +605,14 @@ class AIFilterPipeline:
                     else:
                         time_display = ""
 
+                newly_analyzed = getattr(ai_filter_result, "newly_analyzed_keys", None) or set()
                 if source_type == "rss":
                     is_new = False
                     if rss_new_urls:
                         item_url = item.get("url", "")
                         is_new = item_url in rss_new_urls if item_url else False
+                    if not is_new and ("rss", item.get("news_item_id")) in newly_analyzed:
+                        is_new = True
                 else:
                     is_new = False
                     if new_titles:
@@ -562,6 +620,8 @@ class AIFilterPipeline:
                         item_title = item.get("title", "")
                         if item_source_id in new_titles:
                             is_new = item_title in new_titles[item_source_id]
+                    if not is_new and ("hotlist", item.get("news_item_id")) in newly_analyzed:
+                        is_new = True
 
                 if mode == "incremental" and not is_new:
                     continue
@@ -577,6 +637,7 @@ class AIFilterPipeline:
                     "is_new": is_new,
                     "time_display": time_display,
                     "matched_keyword": tag_name,
+                    "relevance_score": item.get("relevance_score", 0),
                 }
 
                 if source_type == "rss":

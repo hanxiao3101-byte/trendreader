@@ -108,15 +108,26 @@ def prepare_report_data(
             processed_title = {
                 "title": title_data["title"],
                 "source_name": title_data["source_name"],
-                "time_display": title_data["time_display"],
-                "count": title_data["count"],
-                "ranks": title_data["ranks"],
-                "rank_threshold": title_data["rank_threshold"],
+                "time_display": title_data.get("time_display", ""),
+                "count": title_data.get("count", 1),
+                "ranks": title_data.get("ranks", []),
+                "rank_threshold": title_data.get("rank_threshold", rank_threshold),
                 "url": title_data.get("url", ""),
-                "mobile_url": title_data.get("mobileUrl", ""),
+                "mobile_url": title_data.get("mobileUrl") or title_data.get("mobile_url", ""),
                 "is_new": title_data.get("is_new", False),
                 "rank_timeline": title_data.get("rank_timeline", []),
             }
+            for extra_key in (
+                "review_evidence",
+                "review_evidence_details",
+                "review_event_date",
+                "review_assets",
+                "review_reason",
+                "review_impact",
+                "review_event_record",
+            ):
+                if extra_key in title_data:
+                    processed_title[extra_key] = title_data[extra_key]
             processed_titles.append(processed_title)
 
         processed_stats.append(

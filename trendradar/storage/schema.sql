@@ -120,3 +120,23 @@ CREATE INDEX IF NOT EXISTS idx_rank_history_news ON rank_history(news_item_id);
 -- 时间段执行记录索引
 CREATE INDEX IF NOT EXISTS idx_period_exec_lookup
 ON period_executions(execution_date, period_key, action);
+
+-- ============================================
+-- 紧急情报已推送事件表（跨轮/跨日去重）
+-- ============================================
+CREATE TABLE IF NOT EXISTS urgent_alert_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_key TEXT NOT NULL UNIQUE,
+    entity TEXT DEFAULT '',
+    event_type TEXT DEFAULT '',
+    event_date TEXT DEFAULT '',
+    headline TEXT DEFAULT '',
+    evidence_urls TEXT DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'sent',
+    ttl_hours INTEGER NOT NULL DEFAULT 72,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_urgent_alert_expires
+ON urgent_alert_events(expires_at);

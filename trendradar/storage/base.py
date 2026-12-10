@@ -692,6 +692,18 @@ class StorageBackend(ABC):
     ) -> bool:
         return False
 
+    # === 紧急情报跨轮/跨日事件去重 ===
+
+    def get_recent_urgent_events(
+        self, date: Optional[str] = None, lookback_days: int = 3
+    ) -> List[Dict[str, Any]]:
+        return []
+
+    def record_urgent_events(
+        self, events: List[Dict[str, Any]], date: Optional[str] = None
+    ) -> int:
+        return 0
+
 
 def convert_crawl_results_to_news_data(
     results: Dict[str, Dict],

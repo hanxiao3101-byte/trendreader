@@ -5,9 +5,70 @@
 提供多平台标题格式化功能
 """
 
-from typing import Dict
+from typing import Dict, List
 
 from trendradar.report.helpers import clean_title, html_escape, format_rank_display
+
+
+def _format_review_block(platform: str, title_data: Dict) -> str:
+    """Render verified urgent-review metadata and all evidence links."""
+    evidence_details = title_data.get("review_evidence_details") or []
+    evidence_urls = title_data.get("review_evidence") or []
+    if not evidence_details and not evidence_urls:
+        return ""
+    if not evidence_details:
+        evidence_details = [{"domain": "", "url": u, "title": ""} for u in evidence_urls if u]
+
+    assets = str(title_data.get("review_assets") or "").strip()
+    reason = str(title_data.get("review_reason") or "").strip()
+    impact = str(title_data.get("review_impact") or "").strip()
+    event_date = str(title_data.get("review_event_date") or "").strip()
+
+    lines: List[str] = []
+    if platform == "html":
+        parts = []
+        if event_date:
+            parts.append(f"事件时间: {html_escape(event_date)}")
+        if assets:
+            parts.append(f"涉及标的/板块: {html_escape(assets)}")
+        if reason:
+            parts.append(f"复核要点: {html_escape(reason)}")
+        if impact:
+            parts.append(f"潜在影响(非投资建议): {html_escape(impact)}")
+        links = []
+        for idx, ev in enumerate(evidence_details, 1):
+            u = html_escape(str(ev.get("url") or ""))
+            label = html_escape(str(ev.get("domain") or f"证据{idx}"))
+            if u:
+                links.append(f'<a href="{u}" target="_blank">{label}</a>')
+        if links:
+            parts.append("复核证据: " + " | ".join(links))
+        return f"<div class='urgent-review-meta'>{'<br>'.join(parts)}</div>" if parts else ""
+
+    if event_date and f"事件时间: {event_date}" not in str(title_data.get("time_display") or ""):
+        lines.append(f"    • 事件时间: {event_date}")
+    if assets:
+        lines.append(f"    • 涉及标的/板块: {assets}")
+    if reason:
+        lines.append(f"    • 复核要点: {reason}")
+    if impact:
+        lines.append(f"    • 潜在影响(非投资建议): {impact}")
+    if evidence_details:
+        formatted_links = []
+        for idx, ev in enumerate(evidence_details, 1):
+            u = str(ev.get("url") or "").strip()
+            if not u:
+                continue
+            label = str(ev.get("domain") or f"证据{idx}")
+            if platform == "telegram":
+                formatted_links.append(f'<a href="{u}">{html_escape(label)}</a>')
+            elif platform == "slack":
+                formatted_links.append(f"<{u}|{label}>")
+            else:
+                formatted_links.append(f"[{label}]({u})")
+        if formatted_links:
+            lines.append("    • 复核证据: " + " | ".join(formatted_links))
+    return ("\n" + "\n".join(lines)) if lines else ""
 
 
 def format_title_for_platform(
@@ -79,7 +140,7 @@ def format_title_for_platform(
         if title_data["count"] > 1:
             result += f" <font color='green'>({title_data['count']}次)</font>"
 
-        return result
+        return result + _format_review_block(platform, title_data)
 
     elif platform == "dingtalk":
         if link_url:
@@ -103,7 +164,7 @@ def format_title_for_platform(
         if title_data["count"] > 1:
             result += f" ({title_data['count']}次)"
 
-        return result
+        return result + _format_review_block(platform, title_data)
 
     elif platform in ("wework", "bark"):
         # WeWork 和 Bark 使用 markdown 格式
@@ -128,7 +189,7 @@ def format_title_for_platform(
         if title_data["count"] > 1:
             result += f" ({title_data['count']}次)"
 
-        return result
+        return result + _format_review_block(platform, title_data)
 
     elif platform == "telegram":
         if link_url:
@@ -152,7 +213,7 @@ def format_title_for_platform(
         if title_data["count"] > 1:
             result += f" <code>({title_data['count']}次)</code>"
 
-        return result
+        return result + _format_review_block(platform, title_data)
 
     elif platform == "ntfy":
         if link_url:
@@ -176,7 +237,7 @@ def format_title_for_platform(
         if title_data["count"] > 1:
             result += f" `({title_data['count']}次)`"
 
-        return result
+        return result + _format_review_block(platform, title_data)
 
     elif platform == "slack":
         # Slack 使用 mrkdwn 格式
@@ -207,7 +268,7 @@ def format_title_for_platform(
         if title_data["count"] > 1:
             result += f" `({title_data['count']}次)`"
 
-        return result
+        return result + _format_review_block(platform, title_data)
 
     elif platform == "html":
         rank_display = format_rank_display(
@@ -246,7 +307,7 @@ def format_title_for_platform(
         if title_data.get("is_new"):
             formatted_title = f"<div class='new-title'>🆕 {formatted_title}</div>"
 
-        return formatted_title
+        return formatted_title + _format_review_block(platform, title_data)
 
     else:
         return cleaned_title

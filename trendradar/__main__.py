@@ -72,6 +72,7 @@ class NewsAnalyzer:
         self.search_file = None     # None=使用全局配置 web_search.queries_file
         self._urgent_filter_ok = False  # 本轮紧急筛选成功才允许进入通知判断
         self._urgent_review_ok = False
+        self._pending_urgent_filter_result = None
         self.rank_threshold = self.ctx.rank_threshold
         self.is_github_actions = os.environ.get("GITHUB_ACTIONS") == "true"
         self.is_docker_container = self._detect_docker_environment()
@@ -686,6 +687,7 @@ class NewsAnalyzer:
         urgent_mode = self.filter_method == "ai" and self.interests_file == "urgent.txt"
         self._urgent_filter_ok = False
         self._urgent_review_ok = False
+        self._pending_urgent_filter_result = None
         if urgent_mode:
             search_items = search_new_items = standalone_data = None
             print("[紧急筛选] 使用 urgent.txt；排除独立展示与联网搜索缓存")
@@ -695,7 +697,10 @@ class NewsAnalyzer:
             # === AI 筛选策略 ===
             print("[筛选] 使用 AI 智能筛选策略")
             try:
-                ai_filter_result = self.ctx.run_ai_filter(interests_file=self.interests_file)
+                ai_filter_result = self.ctx.run_ai_filter(
+                    interests_file=self.interests_file,
+                    defer_analyzed_commit=urgent_mode,
+                )
             except Exception as exc:
                 if not urgent_mode:
                     raise
@@ -731,10 +736,17 @@ class NewsAnalyzer:
                     print(f"[紧急筛选] 本轮高分增量候选: {len(candidate_keys)} 条（尚未核实，不等于 P0）")
                     try:
                         from trendradar.ai.urgent_review import review_groups
-                        stats, rss_items = review_groups(self.ctx.config, stats, rss_items)
+                        recent_events = self.ctx.get_recent_urgent_events(lookback_days=3)
+                        stats, rss_items = review_groups(
+                            self.ctx.config, stats, rss_items, recent_events=recent_events
+                        )
                         # Incremental RSS is already restricted to new items.
                         rss_new_items = rss_items
                         self._urgent_review_ok = True
+                        if any(g.get("titles") for g in (stats or []) + (rss_items or [])):
+                            self._pending_urgent_filter_result = ai_filter_result
+                        else:
+                            self.ctx.commit_ai_filter_analyzed(ai_filter_result)
                     except Exception as exc:
                         print(f"[紧急复核] 复核失败: {type(exc).__name__}，本轮禁止通知")
                         stats, rss_items, rss_new_items = [], [], []
@@ -798,7 +810,7 @@ class NewsAnalyzer:
         # 翻译 RSS、独立展示区与联网搜索内容（如果启用）— 在 HTML 生成前执行，确保网页版也能展示翻译内容
         trans_config = self.ctx.config.get("AI_TRANSLATION", {})
         translate_report_func = None  # 供 HTML 翻译热榜 report_data（在过滤之后翻译）
-        if trans_config.get("ENABLED", False):
+        if not urgent_mode and trans_config.get("ENABLED", False):
             dispatcher = self.ctx.create_notification_dispatcher()
             display_regions = self.ctx.config.get("DISPLAY", {}).get("REGIONS", {})
             _, rss_items, rss_new_items, standalone_data = \
@@ -935,6 +947,9 @@ class NewsAnalyzer:
             # 调度系统决策
             if not schedule.push:
                 print("[推送] 调度器: 当前时间段不执行推送")
+                if urgent_mode and getattr(self, "_pending_urgent_filter_result", None):
+                    self.ctx.commit_ai_filter_analyzed(self._pending_urgent_filter_result)
+                    self._pending_urgent_filter_result = None
                 return False
 
             if schedule.once_push and schedule.period_key:
@@ -942,6 +957,9 @@ class NewsAnalyzer:
                 date_str = self.ctx.format_date()
                 if scheduler.already_executed(schedule.period_key, "push", date_str):
                     print(f"[推送] 调度器: 时间段 {schedule.period_name or schedule.period_key} 今天已推送过，跳过")
+                    if urgent_mode and getattr(self, "_pending_urgent_filter_result", None):
+                        self.ctx.commit_ai_filter_analyzed(self._pending_urgent_filter_result)
+                        self._pending_urgent_filter_result = None
                     return False
                 else:
                     print(f"[推送] 调度器: 时间段 {schedule.period_name or schedule.period_key} 今天首次推送")
@@ -1005,8 +1023,21 @@ class NewsAnalyzer:
                     scheduler = self.ctx.create_scheduler()
                     date_str = self.ctx.format_date()
                     scheduler.record_execution(schedule.period_key, "push", date_str)
+                if urgent_mode:
+                    event_records = []
+                    for group in (stats or []) + (rss_items or []):
+                        for item in group.get("titles", []):
+                            rec = item.get("review_event_record")
+                            if isinstance(rec, dict) and rec.get("event_key"):
+                                event_records.append(rec)
+                    if event_records:
+                        self.ctx.record_urgent_events(event_records)
+                    if getattr(self, "_pending_urgent_filter_result", None):
+                        self.ctx.commit_ai_filter_analyzed(self._pending_urgent_filter_result)
+                        self._pending_urgent_filter_result = None
+                return True
 
-            return True
+            return False
 
         elif cfg["ENABLE_NOTIFICATION"] and not has_notification:
             print("⚠️ 警告：通知功能已启用但未配置任何通知渠道，将跳过通知发送")
@@ -1028,12 +1059,16 @@ class NewsAnalyzer:
                     f"跳过通知：{mode_strategy['mode_name']}下未检测到匹配的新闻、RSS 或联网搜索结果"
                 )
 
+        if urgent_mode and getattr(self, "_pending_urgent_filter_result", None) and (not cfg["ENABLE_NOTIFICATION"] or not has_notification):
+            self.ctx.commit_ai_filter_analyzed(self._pending_urgent_filter_result)
+            self._pending_urgent_filter_result = None
+
         return False
 
     def _initialize_and_check_config(self) -> bool:
         """通用初始化和配置检查。返回 True 表示可以继续执行。"""
         now = self.ctx.get_time()
-        print(f"当前北京时间: {now.strftime('%Y-%m-%d %H:%M:%S')}")
+        print(f"当前时间 ({self.ctx.timezone}): {now.strftime('%Y-%m-%d %H:%M:%S')}")
 
         has_any_source = (
             self.ctx.config["ENABLE_CRAWLER"]

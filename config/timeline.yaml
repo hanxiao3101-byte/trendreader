@@ -416,8 +416,8 @@ custom:
   periods:
     morning_brief:
       name: "美股盘前金融情报"
-      start: "08:30"
-      end: "09:15"
+      start: "08:15"
+      end: "10:30"
       collect: true
       search: true
       analyze: true

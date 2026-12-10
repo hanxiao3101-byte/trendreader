@@ -201,6 +201,12 @@ class LocalStorageBackend(SQLiteStorageMixin, StorageBackend):
             print(f"[本地存储] 时间段执行记录已保存: {period_key}/{action} at {now_str}")
         return success
 
+    def get_recent_urgent_events(self, date: Optional[str] = None, lookback_days: int = 3) -> List[Dict]:
+        return self._get_recent_urgent_events_impl(date, lookback_days=lookback_days)
+
+    def record_urgent_events(self, events: List[Dict], date: Optional[str] = None) -> int:
+        return self._record_urgent_events_impl(events, date)
+
     # ========================================
     # RSS 数据存储方法
     # ========================================
