@@ -50,10 +50,14 @@ Do not infer that something happened merely because a headline predicts it.
 
 
 def _json(client, system, payload):
+    kwargs = {}
+    model = getattr(client, "model", None)
+    if isinstance(model, str) and "deepseek" in model.lower():
+        kwargs["temperature"] = 0.0
     raw = client.chat([
         {"role": "system", "content": RULES + system},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-    ])
+    ], **kwargs)
     text = (raw or "").strip()
     if text.startswith("```") and text.endswith("```"):
         text = text.split("\n", 1)[-1][:-3].strip()
@@ -144,22 +148,20 @@ def _ttl_for_event_type(event_type):
 def _preselect(client, rows, now):
     result = _json(client, """
 Return a JSON array of at most four unique potential P0 items:
-[{"id":1,"query":"short specific English search terms"}].
-Only retain NEW concrete events or formal decisions/official data releases that
-could trigger immediate major repricing or systemic risk:
-- Material SEC/accounting/filing failures, fraud, default, extreme guidance shifts
-- Unexpected official macro releases (e.g. nonfarm payrolls/CPI shock) or emergency Fed moves
-- Confirmed major M&A/investment/cancellation, severe supply/cyber/cryptographic incidents
-Must EXCLUDE (do NOT select):
-- Opinions, analyst targets/ratings, predictions, forecasts, market roundups
-- Multi-topic morning/evening news digests or bullet roundups (e.g. "【早报】...；...")
-  mixing remarks, future plans, or routine supply/capacity commentary without a
-  confirmed discrete crisis, filing, policy shock, or formal transaction
-- Unverified rumors or speculative commentary
-- Interviews or remarks by officials/executives recounting cumulative losses or
-  commenting on an ongoing disruption without a concrete new event/decision today
-For repeated stories about the same event choose the single most direct headline.
-Include both positive and negative material events. An empty array is valid; no prose.
+[{"id": <integer id>, "query": "<short specific English search terms>"}].
+Only select headlines directly reporting a NEW concrete event or formal
+official release/decision that could cause immediate major repricing or
+systemic risk:
+1. Material SEC/accounting/filing delays or failures, fraud, default, extreme guidance shifts
+2. Unexpected official macroeconomic data surprises (e.g. nonfarm payrolls, CPI) or emergency central bank action
+3. Confirmed major M&A/investment/cancellation, severe supply/cyber/cryptographic disclosures
+Strictly EXCLUDE (never select):
+- Risk warnings or future threat assessments without an actual incident
+- Analyst ratings, target prices, opinions, predictions, forecasts
+- Market roundups, price moves, capital/wallet transfers, unverified rumors
+- Multi-topic digests (e.g. "【早报】...；...") or duplicate stories about an event already selected via a direct headline
+- Interviews/remarks by officials or executives recounting cumulative losses or commenting on ongoing disruptions without a new formal action today
+An empty array [] is valid; output JSON only, no prose.
 """, {"now_utc": now.isoformat(), "headlines": rows})
     if not isinstance(result, list) or len(result) > MAX_REVIEW:
         raise ValueError("invalid preselection")
