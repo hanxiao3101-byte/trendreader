@@ -147,14 +147,14 @@ def _ttl_for_event_type(event_type):
 
 def _preselect(client, rows, now):
     result = _json(client, """
-Return a JSON array of at most four unique potential P0 items:
+Return a JSON array of 0 to 4 unique potential P0 items (most rounds have 0-3; do not pad to 4):
 [{"id": <integer id>, "query": "<short specific English search terms>"}].
 Only select headlines directly reporting a NEW concrete event or formal
-official release/decision that could cause immediate major repricing or
-systemic risk:
+official release/decision occurring now that could cause immediate major
+repricing or systemic risk:
 1. Material SEC/accounting/filing delays or failures, fraud, default, extreme guidance shifts
 2. Unexpected official macroeconomic data surprises (e.g. nonfarm payrolls, CPI) or emergency central bank action
-3. Confirmed NEW major M&A/investment/cancellation, new severe cyber/cryptographic disclosures, or a brand-new acute supply/infrastructure outage
+3. Direct reports of a brand-new major M&A/investment/cancellation or a newly disclosed critical cyber/cryptographic break
 Strictly EXCLUDE (never select):
 - Risk warnings or future threat assessments without an actual incident
 - Analyst ratings, target prices, opinions, predictions, forecasts, future plans
@@ -163,7 +163,7 @@ Strictly EXCLUDE (never select):
   or duplicate stories about an event already selected via a direct headline
 - Routine industry/capacity commentary (e.g. "tight supply" or "no extra capacity")
   without a concrete accident, fab shutdown, export ban, or formal cancellation
-- Media interviews or official/executive remarks recounting cumulative financial losses or commenting on an ongoing disruption/situation (commentary on existing losses is NOT a new P0 event)
+- Media interviews or retrospective remarks by officials/executives recounting cumulative losses or describing an ongoing disruption (e.g. "...对...表示...", "...已使...损失...", "has already cost...") — commentary on ongoing disruptions is NOT a new P0 event
 An empty array [] is valid; output JSON only, no prose.
 """, {"now_utc": now.isoformat(), "headlines": rows})
     if not isinstance(result, list) or len(result) > MAX_REVIEW:
