@@ -157,9 +157,12 @@ systemic risk:
 3. Confirmed major M&A/investment/cancellation, severe supply/cyber/cryptographic disclosures
 Strictly EXCLUDE (never select):
 - Risk warnings or future threat assessments without an actual incident
-- Analyst ratings, target prices, opinions, predictions, forecasts
+- Analyst ratings, target prices, opinions, predictions, forecasts, future plans
 - Market roundups, price moves, capital/wallet transfers, unverified rumors
-- Multi-topic digests (e.g. "【早报】...；...") or duplicate stories about an event already selected via a direct headline
+- Morning/evening digest roundups (e.g. "【早报】...", "【晚报】...", multi-item ";" summaries)
+  or duplicate stories about an event already selected via a direct headline
+- Routine industry/capacity commentary (e.g. "tight supply" or "no extra capacity")
+  without a concrete accident, fab shutdown, export ban, or formal cancellation
 - Interviews/remarks by officials or executives recounting cumulative losses or commenting on ongoing disruptions without a new formal action today
 An empty array [] is valid; output JSON only, no prose.
 """, {"now_utc": now.isoformat(), "headlines": rows})
