@@ -1124,6 +1124,8 @@ def send_to_bark(
                 if result.get("code") == 200:
                     print(f"{log_prefix}第 {actual_batch_num}/{total_batches} 批次发送成功 [{report_type}]")
                     success_count += 1
+                    from .journal_receipt import record_delivery
+                    record_delivery(report_type, batch_content, actual_batch_num)
                     # 批次间间隔
                     if idx < total_batches:
                         time.sleep(batch_interval)
