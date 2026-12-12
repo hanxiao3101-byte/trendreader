@@ -14,6 +14,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse, urlunparse
 
+from trendradar.core.trusted_sources import classify_source
 from trendradar.crawler.search.base import (
     BaseSearchProvider,
     SearchProviderError,
@@ -21,6 +22,7 @@ from trendradar.crawler.search.base import (
 )
 from trendradar.crawler.search.providers import create_search_provider_from_config
 from trendradar.crawler.search.query_rewriter import SearchQueryRewriter
+from trendradar.report.brief_dedup import extract_title_tokens, is_similar_headline
 from trendradar.storage.base import SearchData, SearchItem
 from trendradar.utils.time import DEFAULT_TIMEZONE, get_configured_time, is_within_days
 from trendradar.utils.url import normalize_url
@@ -139,6 +141,8 @@ class WebSearchFetcher:
         self.min_score: float = float(_cfg_get(cfg, "MIN_SCORE", 0.5) if _cfg_get(cfg, "MIN_SCORE", 0.5) is not None else 0.5)
         self.min_authority: int = int(_cfg_get(cfg, "MIN_AUTHORITY", -1) if _cfg_get(cfg, "MIN_AUTHORITY", -1) is not None else -1)
         self.allow_unknown_authority: bool = bool(_cfg_get(cfg, "ALLOW_UNKNOWN_AUTHORITY", True))
+        self.trusted_sources_only: bool = bool(_cfg_get(cfg, "TRUSTED_SOURCES_ONLY", False))
+        self.include_social_sources: bool = bool(_cfg_get(cfg, "INCLUDE_SOCIAL_SOURCES", True))
         self.need_content: bool = bool(_cfg_get(cfg, "NEED_CONTENT", False))
         self.request_interval: int = max(0, int(_cfg_get(cfg, "REQUEST_INTERVAL", 1000) if _cfg_get(cfg, "REQUEST_INTERVAL", 1000) is not None else 1000))
 
@@ -201,7 +205,18 @@ class WebSearchFetcher:
                 if item.score < self.min_score:
                     continue
 
-            # 4. 权威度过滤
+            # 4. 权威来源白名单 / 权威度过滤
+            tier, _ = classify_source(item.url)
+            if self.trusted_sources_only:
+                if tier is None:
+                    continue
+                if tier == "social" and not self.include_social_sources:
+                    continue
+            if tier == "official" and item.authority < 4:
+                item.authority = 4
+            elif tier == "media" and item.authority < 3:
+                item.authority = 3
+
             if self.min_authority >= 0:
                 if item.authority < 0:
                     if not self.allow_unknown_authority:
@@ -211,8 +226,16 @@ class WebSearchFetcher:
 
             filtered.append(item)
 
-        # 5. 排序与截断
-        filtered.sort(key=lambda x: (x.score, x.published_at or ""), reverse=True)
+        # 5. 排序（权威来源优先 > 质量分 > 发布时间）与截断
+        _tier_rank = {"official": 3, "media": 2, "social": 1}
+        filtered.sort(
+            key=lambda x: (
+                _tier_rank.get(classify_source(x.url)[0] or "", 0),
+                x.score,
+                x.published_at or "",
+            ),
+            reverse=True,
+        )
         if max_items > 0:
             filtered = filtered[:max_items]
 
@@ -291,6 +314,8 @@ class WebSearchFetcher:
         print(f"[联网搜索] 开始执行 {len(self.topics)} 个搜索主题（查询模式：{self.query_mode}）...")
 
         request_count = 0
+        global_seen_urls = set()
+        global_seen_titles = []
 
         for topic in self.topics:
             provider_name = (topic.provider or self.global_provider or "deepseek").strip().lower()
@@ -394,12 +419,27 @@ class WebSearchFetcher:
                 exclude_words=merged_exclude_words,
                 exclude_sites=merged_exclude_sites,
                 freshness_days=effective_freshness,
-                max_items=effective_max_items,
+                max_items=0,
             )
-            all_items[topic.id] = filtered_items
+            deduped_across_topics: List[SearchItem] = []
+            for item in filtered_items:
+                u_key = _build_url_dedup_key(item.url)
+                toks = extract_title_tokens(item.title)
+                if u_key and u_key in global_seen_urls:
+                    continue
+                if toks and any(is_similar_headline(toks, prev) for prev in global_seen_titles):
+                    continue
+                if u_key:
+                    global_seen_urls.add(u_key)
+                if toks:
+                    global_seen_titles.append(toks)
+                deduped_across_topics.append(item)
+                if effective_max_items > 0 and len(deduped_across_topics) >= effective_max_items:
+                    break
+            all_items[topic.id] = deduped_across_topics
             print(
                 f"[联网搜索] 主题「{topic.name}」（{provider_name}）："
-                f"去重候选 {len(candidates)} 条 → 质量筛选后保留 {len(filtered_items)} 条"
+                f"去重候选 {len(candidates)} 条 → 质量与跨主题去重后保留 {len(deduped_across_topics)} 条"
             )
 
         total_items = sum(len(items) for items in all_items.values())

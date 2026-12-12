@@ -220,6 +220,7 @@ def generate_html_report(
             "rss_total_count", "rss_source_total", "rss_source_failed",
             "search_matched_count", "search_total_count",
             "search_topic_total", "search_topic_failed", "search_new_count",
+            "market_overview",
         }
         for key in _METADATA_KEYS:
             if key in report_metadata:

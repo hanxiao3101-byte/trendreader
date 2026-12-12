@@ -10,6 +10,7 @@ import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Callable
 
+from trendradar.core.market_overview import render_market_overview_html
 from trendradar.report.helpers import html_escape, calculate_rank_trend
 from trendradar.utils.time import convert_time_for_display
 from trendradar.ai.formatter import render_ai_analysis_html_rich
@@ -786,6 +787,59 @@ def render_html_content(
                 z-index: 1;
                 padding: 24px;
             }
+
+            .market-overview {
+                margin-bottom: 18px;
+                padding: 14px 16px;
+                border-radius: 10px;
+                background: #f8fafc;
+                border: 1px solid #e2e8f0;
+            }
+            .mkt-head {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                margin-bottom: 10px;
+                gap: 8px;
+            }
+            .mkt-title {
+                font-size: 14px;
+                font-weight: 700;
+                color: #0f172a;
+            }
+            .mkt-meta {
+                font-size: 12px;
+                color: #64748b;
+            }
+            .mkt-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+                gap: 8px;
+            }
+            .mkt-chip {
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                padding: 8px 10px;
+            }
+            .mkt-label {
+                font-size: 11px;
+                color: #64748b;
+            }
+            .mkt-val {
+                font-size: 13px;
+                font-weight: 700;
+                color: #0f172a;
+                margin-top: 2px;
+            }
+            .mkt-chg {
+                font-size: 11px;
+                font-weight: 600;
+                margin-top: 1px;
+            }
+            .mkt-chip.up .mkt-chg { color: #16a34a; }
+            .mkt-chip.down .mkt-chg { color: #dc2626; }
+            .mkt-chip.flat .mkt-chg { color: #64748b; }
 
             .word-group {
                 margin-bottom: 40px;
@@ -4754,6 +4808,11 @@ def render_html_content(
     # 插入请求失败平台警告（如有）
     if error_html:
         html += error_html
+
+    # 大盘总览置于报告最开头，方便第一时间判断市场形势
+    market_overview_html = render_market_overview_html(report_data.get("market_overview"))
+    if market_overview_html:
+        html += market_overview_html
 
     def add_section_divider(content: str) -> str:
         """为内容的外层 div 添加 section-divider 类"""

@@ -20,10 +20,15 @@ from trendradar.ai.urgent_review import (
 )
 from trendradar.core.loader import load_config
 from trendradar.core.scheduler import Scheduler
+from trendradar.core.trusted_sources import is_trusted_search_url
+from trendradar.crawler.search.base import SearchTopicConfig
+from trendradar.crawler.search.fetcher import WebSearchFetcher
 from trendradar.notification.splitter import split_content_into_batches
+from trendradar.report.brief_dedup import dedup_and_prioritize_brief
 from trendradar.report.formatter import format_title_for_platform
 from trendradar.report.generator import prepare_report_data
-from trendradar.storage.base import NewsData, NewsItem
+from trendradar.report.html import render_html_content
+from trendradar.storage.base import NewsData, NewsItem, SearchItem
 from trendradar.storage.local import LocalStorageBackend
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -402,6 +407,170 @@ class UrgentReviewTests(unittest.TestCase):
         ))
         ctx.record_urgent_events.assert_called_once_with([{"event_key": "CORP|DELAY|2026-12-06"}])
         ctx.commit_ai_filter_analyzed.assert_called_once()
+
+    def test_trusted_sources_filter_and_cross_topic_dedup(self):
+        self.assertTrue(is_trusted_search_url("https://www.reuters.com/world/nvidia-hearing"))
+        self.assertTrue(is_trusted_search_url("https://x.com/WSJ/status/123"))
+        self.assertFalse(is_trusted_search_url("https://x.com/WSJ/status/123", include_social=False))
+        self.assertFalse(is_trusted_search_url("https://randomblog.example.net/rumor"))
+
+        topics = [
+            SearchTopicConfig(id="t1", name="Policy", queries=["nvidia hearing"], max_items=3),
+            SearchTopicConfig(id="t2", name="Semi", queries=["nvidia chip"], max_items=3),
+        ]
+        ws_cfg = {
+            "PROVIDER": "deepseek",
+            "TRUSTED_SOURCES_ONLY": True,
+            "INCLUDE_SOCIAL_SOURCES": True,
+            "MAX_ITEMS_PER_TOPIC": 3,
+            "FRESHNESS_DAYS": 2,
+            "MIN_SCORE": 0.4,
+            "MIN_AUTHORITY": -1,
+            "ALLOW_UNKNOWN_AUTHORITY": True,
+            "REQUEST_INTERVAL": 0,
+        }
+        fetcher = WebSearchFetcher(ws_cfg, topics, timezone="America/New_York")
+        fake_provider = Mock()
+        fake_provider.max_query_length = 128
+        fake_provider.validate_config.return_value = (True, "")
+        fake_provider.search.side_effect = [
+            [
+                SearchItem(topic_id="t1", title="Random blog hype", url="https://spamblog.com/1", score=0.95, published_at="2026-12-11"),
+                SearchItem(topic_id="t1", title="Nvidia CEO testifies before House committee on AI chip tracking", url="https://www.reuters.com/tech/nvidia-house-2026", score=0.8, published_at="2026-12-11"),
+                SearchItem(topic_id="t1", title="Jensen Huang X post highlights compliance plan", url="https://x.com/nvidia/status/999", score=0.7, published_at="2026-12-11"),
+            ],
+            [
+                SearchItem(topic_id="t2", title="Nvidia CEO testifies before House committee on AI chip tracking", url="https://www.cnbc.com/2026/12/11/nvidia-house-tracking.html", score=0.9, published_at="2026-12-11"),
+                SearchItem(topic_id="t2", title="Micron DRAM contract prices stabilize in Q1", url="https://www.bloomberg.com/news/articles/2026-12-11/micron-dram", score=0.8, published_at="2026-12-11"),
+            ],
+        ]
+        with patch.object(fetcher, "_get_provider", return_value=fake_provider):
+            res = fetcher.fetch_all()
+        self.assertEqual([x.url for x in res.items["t1"]], [
+            "https://www.reuters.com/tech/nvidia-house-2026",
+            "https://x.com/nvidia/status/999",
+        ])
+        # Duplicate Reuters/CNBC headline across topics should be suppressed in t2
+        self.assertEqual([x.url for x in res.items["t2"]], [
+            "https://www.bloomberg.com/news/articles/2026-12-11/micron-dram",
+        ])
+
+    def test_brief_dedup_priority_and_market_overview_order(self):
+        stats = [
+            {
+                "word": "普通",
+                "count": 2,
+                "titles": [
+                    {"title": "大摩调整某股目标价", "source_name": "财联社热门", "ranks": [10], "url": "https://cls.cn/1"},
+                    {"title": "Nvidia CEO testifies before Congress on AI chip export controls", "source_name": "华尔街见闻", "ranks": [3], "url": "https://wallstreetcn.com/2"},
+                ],
+            }
+        ]
+        rss = [
+            {
+                "word": "Policy",
+                "count": 1,
+                "titles": [
+                    {"title": "Nvidia CEO testifies before Congress on AI chip export controls", "source_name": "CNBC", "url": "https://www.cnbc.com/2026/12/11/nvda-congress.html"},
+                ],
+            }
+        ]
+        search = [
+            {
+                "word": "国会听证",
+                "count": 1,
+                "titles": [
+                    {"title": "Nvidia CEO testifies before Congress on AI chip export controls", "source_name": "congress.gov", "url": "https://www.congress.gov/hearing/nvidia-2026", "score": 0.9, "authority": 4},
+                ],
+            }
+        ]
+        d_stats, d_rss, d_search = dedup_and_prioritize_brief(stats, rss, search, max_total_items=10)
+        total_kept = (
+            sum(len(g["titles"]) for g in d_stats)
+            + sum(len(g["titles"]) for g in d_rss)
+            + sum(len(g["titles"]) for g in d_search)
+        )
+        # 3 copies of Nvidia Congress hearing collapse into the single official congress.gov hit + 1 remaining item
+        self.assertEqual(total_kept, 2)
+        self.assertEqual(len(d_search), 1)
+        self.assertEqual(d_search[0]["titles"][0]["url"], "https://www.congress.gov/hearing/nvidia-2026")
+        self.assertEqual(len(d_rss), 0)
+
+        market_overview = {
+            "as_of": "12-11 09:30",
+            "items": [
+                {"symbol": "^GSPC", "label": "标普500", "kind": "index", "price": 5980.0, "change": -42.0, "change_pct": -0.70},
+                {"symbol": "^TNX", "label": "10Y美债", "kind": "yield", "price": 4.35, "change": 0.05, "change_pct": 1.16},
+            ],
+        }
+        report_data = prepare_report_data(d_stats, mode="current")
+        report_data["market_overview"] = market_overview
+        batches = split_content_into_batches(
+            report_data,
+            "bark",
+            mode="current",
+            region_order=["ai_analysis", "web_search", "hotlist"],
+            search_items=d_search,
+            ai_content="**✨ AI 热点分析**\n\n**核心热点态势**\n1. [P0] 英伟达国会听证。",
+        )
+        self.assertGreaterEqual(len(batches), 1)
+        first = batches[0]
+        self.assertIn("📊 大盘总览", first)
+        self.assertLess(first.index("📊 大盘总览"), first.index("AI 热点分析"))
+        self.assertLess(first.index("AI 热点分析"), first.index("congress.gov"))
+
+        html_out = render_html_content(report_data, total_titles=2, mode="current", search_items=d_search)
+        self.assertIn("class=\"market-overview\"", html_out)
+        self.assertIn("标普500", html_out)
+
+    def test_paywall_snippet_fallback_preserves_multi_media_requirement(self):
+        u1 = "https://www.wsj.com/tech/nvidia-congress-testimony-2026"
+        u2 = "https://www.bloomberg.com/news/articles/2026-12-11/nvidia-congress"
+        snippet = "On December 6, 2026, Nvidia CEO testified before Congress and disclosed strict chip ownership tracking rules."
+        c = Mock()
+        c.chat.side_effect = [
+            json.dumps([{"id": 1, "query": "Nvidia CEO Congress hearing chip tracking"}]),
+            json.dumps({
+                "level": "P0",
+                "event_date": DATE,
+                "entity": "NVIDIA",
+                "event_type": "CONGRESS_COMPLIANCE",
+                "assets": "NVDA",
+                "reason": "国会听证披露算力追踪与合规调整",
+                "impact": "算力出口与租赁合规预期重估",
+                "evidence": [{"id": 1, "quote": snippet}, {"id": 2, "quote": snippet}],
+            }),
+        ]
+        p = Mock()
+        p.search.return_value = [
+            SimpleNamespace(url=u1, published_at=DATE, title="WSJ report", snippet=snippet),
+            SimpleNamespace(url=u2, published_at=DATE, title="Bloomberg report", snippet=snippet),
+        ]
+        # Simulate paywalled stub (< 120 chars) + exception on Bloomberg
+        p.fetch.side_effect = [
+            SimpleNamespace(url=u1, title="WSJ report", content="Subscribe to continue reading."),
+            RuntimeError("HTTP 403 paywall"),
+        ]
+        approved_hot, _ = review_groups({}, GROUP, [], client=c, provider=p, now=NOW)
+        self.assertEqual(len(approved_hot), 1)
+        self.assertEqual(approved_hot[0]["titles"][0]["review_evidence"], [u1, u2])
+
+        # Single paywalled media snippet alone must still stay silent
+        c2 = Mock()
+        c2.chat.side_effect = [
+            json.dumps([{"id": 1, "query": "Nvidia hearing"}]),
+            json.dumps({
+                "level": "P0",
+                "event_date": DATE,
+                "entity": "NVIDIA",
+                "event_type": "CONGRESS_COMPLIANCE",
+                "evidence": [{"id": 1, "quote": snippet}],
+            }),
+        ]
+        p2 = Mock()
+        p2.search.return_value = [SimpleNamespace(url=u1, published_at=DATE, title="WSJ report", snippet=snippet)]
+        p2.fetch.return_value = SimpleNamespace(url=u1, title="WSJ report", content="Subscribe")
+        self.assertEqual(review_groups({}, GROUP, [], client=c2, provider=p2, now=NOW), ([], []))
 
 
 if __name__ == "__main__":

@@ -307,6 +307,8 @@ def _load_web_search_config(config_data: Dict, ai_config: Optional[Dict] = None)
         "MIN_SCORE": _safe_float(ws.get("min_score", 0.5), 0.5, 0.0, 1.0),
         "MIN_AUTHORITY": _safe_int(ws.get("min_authority", -1), -1, min_val=-1, max_val=4),
         "ALLOW_UNKNOWN_AUTHORITY": bool(ws.get("allow_unknown_authority", True)),
+        "TRUSTED_SOURCES_ONLY": bool(ws.get("trusted_sources_only", False)),
+        "INCLUDE_SOCIAL_SOURCES": bool(ws.get("include_social_sources", True)),
         "NEED_CONTENT": bool(ws.get("need_content", False)),
         "NOTIFICATION_SHOW_SNIPPET": bool(ws.get("notification_show_snippet", False)),
         "PROVIDERS": providers,

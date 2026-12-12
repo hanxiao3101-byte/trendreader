@@ -416,6 +416,7 @@ class NewsAnalyzer:
                 platforms=platforms,
                 keywords=keywords,
                 standalone_data=ai_standalone,
+                market_overview_text=getattr(self, "_market_overview_text", ""),
             )
 
             # 设置 AI 分析使用的模式
@@ -787,6 +788,22 @@ class NewsAnalyzer:
                 self.ctx.rank_threshold,
             )
 
+        # 非紧急报告（如美股盘前简报）：先拉取大盘总览并执行跨源去重与优先级重排，控制简报紧凑聚焦
+        if not urgent_mode:
+            from trendradar.core.market_overview import fetch_market_overview, render_market_overview_text
+            from trendradar.report.brief_dedup import dedup_and_prioritize_brief
+
+            self._market_overview = fetch_market_overview(
+                proxy_url=self.proxy_url,
+                get_time_func=self.ctx.get_time,
+            )
+            self._market_overview_text = render_market_overview_text(self._market_overview)
+            stats, rss_items, search_items = dedup_and_prioritize_brief(
+                stats, rss_items, search_items,
+                max_total_items=18,
+                max_per_group=4,
+            )
+
         # AI 分析（如果启用，用于 HTML 报告；支持纯 RSS/纯联网搜索模式）
         ai_result = None
         ai_config = self.ctx.config.get("AI_ANALYSIS", {})
@@ -877,6 +894,7 @@ class NewsAnalyzer:
                     "search_topic_total": self._search_topic_total,
                     "search_topic_failed": self._search_topic_failed,
                     "search_new_count": self._search_new_count,
+                    "market_overview": getattr(self, "_market_overview", None),
                 },
                 translate_report_func=translate_report_func,
             )
@@ -990,6 +1008,8 @@ class NewsAnalyzer:
             report_data["search_topic_total"] = self._search_topic_total
             report_data["search_topic_failed"] = self._search_topic_failed
             report_data["search_new_count"] = self._search_new_count
+            if getattr(self, "_market_overview", None):
+                report_data["market_overview"] = self._market_overview
 
             # 是否发送版本更新信息
             update_info_to_send = self.update_info if cfg["SHOW_VERSION_UPDATE"] else None

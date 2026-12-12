@@ -8,6 +8,7 @@
 from datetime import datetime
 from typing import Dict, List, Optional, Callable
 
+from trendradar.core.market_overview import render_market_overview_text
 from trendradar.report.formatter import format_title_for_platform
 from trendradar.report.helpers import clean_title, format_rank_display, html_escape
 from trendradar.utils.time import DEFAULT_TIMEZONE, format_iso_time_friendly, convert_time_for_display
@@ -412,6 +413,14 @@ def split_content_into_batches(
         final_content = base_header + simple_content + base_footer
         batches.append(final_content)
         return batches
+
+    market_block = render_market_overview_text(
+        report_data.get("market_overview"),
+        format_type=format_type,
+    )
+    if market_block:
+        sep = "\n---\n\n" if format_type in ("feishu", "dingtalk") else "\n\n"
+        current_batch += market_block + sep
 
     # 定义处理热点词汇统计的函数
     def process_stats_section(current_batch, current_batch_has_content, batches, add_separator=True):

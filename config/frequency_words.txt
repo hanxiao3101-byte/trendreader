@@ -1,45 +1,45 @@
 [GLOBAL_FILTER]
 标题党
 广告推广
+早报
+晚报
+午评
+收评
 
 [WORD_GROUPS]
 
-[美股市场]
-/美股|纳斯达克|标普500|道琼斯|Nasdaq|S&P 500|Wall Street|stock market/
-@8
-
-[人工智能]
-/OpenAI|ChatGPT|Anthropic|Claude|DeepSeek|人工智能|AI bubble|AI spending|AI revenue|AI capex/
-@8
-
-[半导体产业链]
-/美光|Micron|\bMU\b|英伟达|Nvidia|NVDA|\bAMD\b|台积电|TSMC|HBM|DRAM|SK Hynix|Samsung|半导体|semiconductor/
-@8
-
-[大型科技公司]
-/谷歌|Google|Alphabet|GOOGL|微软|Microsoft|MSFT|苹果公司|Apple|AAPL|亚马逊|Amazon|AMZN|Oracle|ORCL|Meta/
-@6
-
-[商业航天]
-/SpaceX|SPCX|Starlink|星链|商业航天|Rocket Lab|RKLB/
+[政策监管与国会听证]
+/国会|听证|证词|听证会|出口管制|禁令|制裁|反垄断|以租代售|congress|senate|house committee|hearing|testif|export control|\bBIS\b|sanction|antitrust|subpoena/
 @5
+
+[系统性风险]
+/暴跌|熔断|金融危机|流动性危机|破产|违约|造假|selloff|market crash|bankrupt|default|fraud|profit warning/
+@4
 
 [宏观经济]
 /美联储|Federal Reserve|FOMC|\bFed\b|降息|加息|CPI|PPI|非农|关税|美债|Treasury|inflation|interest rate/
-@8
+@4
+
+[半导体产业链]
+/美光|Micron|\bMU\b|英伟达|Nvidia|NVDA|\bAMD\b|台积电|TSMC|HBM|DRAM|SK Hynix|Samsung|半导体|semiconductor/
+@4
+
+[人工智能]
+/OpenAI|Anthropic|Claude|DeepSeek|AI bubble|AI spending|AI revenue|AI capex/
+@4
+
+[大型科技公司]
+/谷歌|Google|Alphabet|GOOGL|微软|Microsoft|MSFT|苹果公司|Apple|AAPL|亚马逊|Amazon|AMZN|Oracle|ORCL|Meta/
+@3
 
 [财报及企业经营]
-/财报|业绩指引|营收|资本支出|earnings|revenue|guidance|capex|profit warning/
-@6
+/财报|业绩指引|营收|资本支出|earnings|revenue|guidance|capex/
+@3
 
-[系统性风险]
-/暴跌|熔断|金融危机|流动性危机|破产|出口管制|制裁|selloff|market crash|bankruptcy|export ban/
-@5
+[商业航天与安全]
+/SpaceX|SPCX|Starlink|星链|商业航天|Rocket Lab|RKLB|量子计算|quantum|cryptography|cyberattack|漏洞/
+@3
 
-[加密货币及密码学安全]
-/比特币|Bitcoin|\bBTC\b|量子计算|quantum|RSA|ECDSA|密码学|cryptography|cyberattack/
-@5
-
-[新投资机会]
-/板块轮动|资金流入|创新高|重大突破|收购|并购|IPO|sector rotation|breakthrough|acquisition|record high/
-@5
+[美股市场]
+/美股|纳斯达克|标普500|道琼斯|Nasdaq|S&P 500/
+@3

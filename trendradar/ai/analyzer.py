@@ -138,6 +138,7 @@ class AIAnalyzer:
         keywords: Optional[List[str]] = None,
         standalone_data: Optional[Dict] = None,
         search_stats: Optional[List[Dict]] = None,
+        market_overview_text: str = "",
     ) -> AIAnalysisResult:
         """
         执行 AI 分析
@@ -222,6 +223,8 @@ class AIAnalyzer:
         user_prompt = user_prompt.replace("{rss_content}", prepared.rss_content)
         user_prompt = user_prompt.replace("{search_content}", prepared.search_content)
         user_prompt = user_prompt.replace("{language}", self.language)
+        if market_overview_text:
+            user_prompt = f"美股大盘实时总览：\n{market_overview_text}\n\n{user_prompt}"
 
         # 构建独立展示区内容
         standalone_content = ""

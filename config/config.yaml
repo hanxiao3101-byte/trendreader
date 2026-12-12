@@ -129,20 +129,21 @@ web_search:
 
   # --- 条数与质量把关（先多拉一些候选，再筛出最靠谱的几条展示） ---
   fetch_count: 20                     # 每次向搜索引擎要多少条候选结果（DeepSeek 支持 1~50，多要不加钱）
-  max_items_per_topic: 8              # 每个搜索主题最终最多展示几条（0=不限制，也可以在 txt 里用 @数字 单独设置）
-  freshness_days: 7                   # 只看最近几天发布的内容（如 7=最近 7 天，0=不限制时间）
-  dedup_days: 7                       # 几天内搜过的内容不再重复标为"新增"（避免前几天的旧消息反复推送，0=只看当天）
+  max_items_per_topic: 3              # 每个搜索主题最终最多展示几条（0=不限制，也可以在 txt 里用 @数字 单独设置）
+  freshness_days: 2                   # 只看最近几天发布的内容（如 2=最近 2 天，0=不限制时间）
+  dedup_days: 3                       # 几天内搜过的内容不再重复标为"新增"（避免前几天的旧消息反复推送，0=只看当天）
 
   min_score: 0.5                      # 最低质量分（0.0~1.0，越高越严格，0=不过滤）
                                       # 0.5 刚好对应 DeepSeek 官方推荐的优质线（原始分 1.5/3.0）
                                       # 冷门话题搜不出结果时可调低到 0.35，想更严格可调到 0.6
 
   min_authority: -1                   # 网站权威度门槛（-1~4，越高越偏向官网/权威媒体，-1=不限制）
-                                      # 关注政策、财经等严肃信息建议设 2 或 3
-  allow_unknown_authority: true       # 遇到没有权威度评分的网站时是否保留（true=保留，避免误杀刚发布的新闻页）
+  allow_unknown_authority: true       # 遇到没有权威度评分的网站时是否保留（与 trusted_sources_only 配合由白名单域名把关）
+  trusted_sources_only: true          # 仅保留 config/trusted_sources.yaml 中的权威官网、受信任媒体与 X/Twitter
+  include_social_sources: true        # 允许在权威检索中包含推特/X（仅用于晨报标题速览，不作为 P0 单独核查证据）
 
-  need_content: false                 # 是否顺带抓取整篇网页正文（默认 false；普通展示和 AI 分析用自带摘要就够了）
-  notification_show_snippet: false    # 发到飞书/钉钉/微信等消息里时，是否附带一小段摘要（网页版报告始终显示摘要）
+  need_content: false                 # 只拿标题与搜索摘要，不越过付费墙抓取全篇正文
+  notification_show_snippet: false    # 推送仅保留精简标题与链接，避免多页啰嗦
 
   # 搜索引擎账号设置（敏感密钥建议放到 .env 或 GitHub Secrets 的 WEB_SEARCH_API_KEY 里）
   providers:
@@ -166,13 +167,9 @@ report:
                                       # keyword = 按关键词分组显示
                                       # platform = 按平台/来源分组显示
 
-  sort_by_position_first: false       # 关键词模式排序（仅 display_mode=keyword 时生效）
-                                      # true = 按 frequency_words.txt 的定义顺序
-                                      # false = 按匹配到的热点条数排序（多的在前）
-
+  sort_by_position_first: true        # 关键词模式排序（true=高优先级主题在前）
   rank_threshold: 5                   # 排名高亮阈值（影响展示强调，不改变抓取范围）
-
-  max_news_per_keyword: 0             # 每个关键词/标签最大显示数量（0=不限制，仅影响展示裁剪）
+  max_news_per_keyword: 4             # 每个关键词/标签最大显示数量（保持晨报精简）
 
 
 # ===============================================================
@@ -230,12 +227,12 @@ display:
   # 调整顺序：剪切粘贴整行即可
   # 要显示某个区域，需同时：1. 在此列表中  2. 下方 regions 对应开关为 true
   region_order:
-    - new_items                           # 1️⃣ 新增热点区域
-    - hotlist                             # 2️⃣ 热榜区域（关键词匹配 / AI 智能筛选）
-    - rss                                 # 3️⃣ RSS 订阅区域
-    - web_search                          # 4️⃣ 联网搜索区域（按提示词主动搜全网）
-    - standalone                          # 5️⃣ 独立展示区
-    - ai_analysis                         # 6️⃣ AI 分析区域
+    - ai_analysis                         # 1️⃣ AI 核心情报摘要（置于大盘总览之后最先阅读）
+    - web_search                          # 2️⃣ 权威媒体与 X 精选标题
+    - hotlist                             # 3️⃣ 热榜精选标题
+    - rss                                 # 4️⃣ RSS 精选标题
+    - new_items                           # 5️⃣ 新增热点区域
+    - standalone                          # 6️⃣ 独立展示区
 
   # 推送区域开关（需配合上方 region_order 使用）
   regions:
@@ -428,17 +425,15 @@ ai_analysis:
                                     # follow_report = 跟随 report.mode（默认）
                                     # daily / current / incremental = 强制使用指定模式
 
-  max_news_for_analysis: 150        # 参与分析的新闻数量上限（控制 token 成本的关键项）
+  max_news_for_analysis: 60         # 参与分析的新闻数量上限（去重重排后聚焦核心头条）
                                     # 热榜优先占用配额，RSS 用剩余配额，独立展示区不受此限制
 
-  include_rss: false                # 是否包含 RSS 内容进行分析（true=包含, false=不包含）
+  include_rss: true                 # 包含去重后的权威 RSS 内容共同研判（true=包含, false=不包含）
   include_web_search: true          # 是否把联网搜索结果（含摘要）一起给 AI 分析（true=包含, false=不包含）
-  search_summary_max_chars: 300     # 每条联网搜索结果最多发给 AI 多少字的摘要（控制 AI 费用）
-  include_standalone: true          # 是否纳入独立展示区数据（true=纳入, false=不纳入）
+  search_summary_max_chars: 240     # 每条联网搜索结果最多发给 AI 多少字的摘要（控制 AI 费用）
+  include_standalone: false         # 不再重复纳入独立展示区数据（true=纳入, false=不纳入）
 
-  include_rank_timeline: true       # 排名时间线详细程度
-                                    # true = 完整轨迹（如 1(09:30)→2(10:00)），AI 分析更准但多耗 0.5~1 倍 token
-                                    # false = 简化格式（排名范围+出现次数），更省 token
+  include_rank_timeline: false      # 简化时间线减少冗余 token
 
 
 
