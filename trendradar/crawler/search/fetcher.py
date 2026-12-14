@@ -184,33 +184,48 @@ class WebSearchFetcher:
         exclude_domains = [d for d in (_normalize_domain(s) for s in exclude_sites) if d]
 
         filtered: List[SearchItem] = []
+        drop_exclude = 0
+        drop_freshness = 0
+        drop_score = 0
+        drop_untrusted = 0
+        drop_authority = 0
+        untrusted_samples: List[str] = []
 
         for item in candidates:
             # 1. 排除词过滤（标题 + 摘要，不区分大小写）与排除域名过滤
             if exclude_words_lower:
                 haystack = f"{item.title}\n{item.snippet}".lower()
                 if any(word in haystack for word in exclude_words_lower):
+                    drop_exclude += 1
                     continue
 
             if exclude_domains and _matches_excluded_site(item.url, exclude_domains):
+                drop_exclude += 1
                 continue
 
             # 2. 时效过滤（无发布日期默认保留，避免误杀刚发布的网页）
             if freshness_days > 0 and item.published_at:
                 if not is_within_days(item.published_at, freshness_days, self.timezone):
+                    drop_freshness += 1
                     continue
 
             # 3. 质量分过滤（仅当设置了门槛且引擎给出了评分时过滤）
             if self.min_score > 0 and (item.score > 0 or item.raw_score > 0):
                 if item.score < self.min_score:
+                    drop_score += 1
                     continue
 
             # 4. 权威来源白名单 / 权威度过滤
             tier, _ = classify_source(item.url)
             if self.trusted_sources_only:
-                if tier is None:
-                    continue
-                if tier == "social" and not self.include_social_sources:
+                if tier is None or (tier == "social" and not self.include_social_sources):
+                    drop_untrusted += 1
+                    try:
+                        host = (urlparse(item.url or "").hostname or "").lower()
+                    except Exception:
+                        host = ""
+                    if host and host not in untrusted_samples and len(untrusted_samples) < 4:
+                        untrusted_samples.append(host)
                     continue
             if tier == "official" and item.authority < 4:
                 item.authority = 4
@@ -220,11 +235,21 @@ class WebSearchFetcher:
             if self.min_authority >= 0:
                 if item.authority < 0:
                     if not self.allow_unknown_authority:
+                        drop_authority += 1
                         continue
                 elif item.authority < self.min_authority:
+                    drop_authority += 1
                     continue
 
             filtered.append(item)
+
+        if candidates and not filtered:
+            sample_hint = f", 非白名单示例: {untrusted_samples}" if untrusted_samples else ""
+            print(
+                f"[联网搜索] 筛选明细: 候选={len(candidates)}, 屏蔽=-{drop_exclude}, "
+                f"时效=-{drop_freshness}, 评分(<{self.min_score})=-{drop_score}, "
+                f"非白名单=-{drop_untrusted}, 权威=-{drop_authority}{sample_hint}"
+            )
 
         # 5. 排序（权威来源优先 > 质量分 > 发布时间）与截断
         _tier_rank = {"official": 3, "media": 2, "social": 1}
