@@ -1,5 +1,6 @@
 """No live API calls; verify schedule, batch recovery, dedup, evidence and notification boundary."""
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -189,6 +190,20 @@ class UrgentReviewTests(unittest.TestCase):
                 self.assertIsNone(sched_weekend.period_key)
                 self.assertTrue(sched_weekend.push)
                 self.assertFalse(sched_weekend.once_push)
+
+                with patch.dict(os.environ, {"TRENDRADAR_FORCE_PERIOD": "morning_brief"}):
+                    sched_forced = Scheduler(
+                        cfg["schedule"], timeline, storage,
+                        lambda: datetime(2026, 12, 14, 15, 0),  # Outside window
+                    ).resolve()
+                    self.assertEqual(sched_forced.period_key, "morning_brief")
+                    self.assertTrue(sched_forced.push)
+                    self.assertTrue(sched_forced.search)
+                    self.assertTrue(sched_forced.analyze)
+                    self.assertEqual(sched_forced.filter_method, "keyword")
+                    self.assertFalse(sched_forced.once_push)
+                    self.assertFalse(sched_forced.once_search)
+                    self.assertFalse(sched_forced.once_analyze)
             finally:
                 storage.cleanup()
 
@@ -433,15 +448,16 @@ class UrgentReviewTests(unittest.TestCase):
         fake_provider = Mock()
         fake_provider.max_query_length = 128
         fake_provider.validate_config.return_value = (True, "")
+        today_ny = datetime.now().strftime("%Y-%m-%d")
         fake_provider.search.side_effect = [
             [
-                SearchItem(topic_id="t1", title="Random blog hype", url="https://spamblog.com/1", score=0.95, published_at="2026-12-11"),
-                SearchItem(topic_id="t1", title="Nvidia CEO testifies before House committee on AI chip tracking", url="https://www.reuters.com/tech/nvidia-house-2026", score=0.8, published_at="2026-12-11"),
-                SearchItem(topic_id="t1", title="Jensen Huang X post highlights compliance plan", url="https://x.com/nvidia/status/999", score=0.7, published_at="2026-12-11"),
+                SearchItem(topic_id="t1", title="Random blog hype", url="https://spamblog.com/1", score=0.95, published_at=today_ny),
+                SearchItem(topic_id="t1", title="Nvidia CEO testifies before House committee on AI chip tracking", url="https://www.reuters.com/tech/nvidia-house-2026", score=0.8, published_at=today_ny),
+                SearchItem(topic_id="t1", title="Jensen Huang X post highlights compliance plan", url="https://x.com/nvidia/status/999", score=0.7, published_at=today_ny),
             ],
             [
-                SearchItem(topic_id="t2", title="Nvidia CEO testifies before House committee on AI chip tracking", url="https://www.cnbc.com/2026/12/11/nvidia-house-tracking.html", score=0.9, published_at="2026-12-11"),
-                SearchItem(topic_id="t2", title="Micron DRAM contract prices stabilize in Q1", url="https://www.bloomberg.com/news/articles/2026-12-11/micron-dram", score=0.8, published_at="2026-12-11"),
+                SearchItem(topic_id="t2", title="Nvidia CEO testifies before House committee on AI chip tracking", url="https://www.cnbc.com/2026/12/11/nvidia-house-tracking.html", score=0.9, published_at=today_ny),
+                SearchItem(topic_id="t2", title="Micron DRAM contract prices stabilize in Q1", url="https://www.bloomberg.com/news/articles/2026-12-11/micron-dram", score=0.8, published_at=today_ny),
             ],
         ]
         with patch.object(fetcher, "_get_provider", return_value=fake_provider):

@@ -45,6 +45,12 @@ on:
 
 
   workflow_dispatch:
+    inputs:
+      force_morning_brief:
+        description: "立即按盘前晨报格式运行一次并推送 Bark（不影响常规定时 once 记录）"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: crawler-${{ github.ref_name }}
@@ -174,6 +180,7 @@ jobs:
           S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
           S3_ENDPOINT_URL: ${{ secrets.S3_ENDPOINT_URL }}
           S3_REGION: ${{ secrets.S3_REGION }}
+          TRENDRADAR_FORCE_PERIOD: ${{ (github.event_name == 'workflow_dispatch' && inputs.force_morning_brief) && 'morning_brief' || '' }}
           GITHUB_ACTIONS: true
         run: uv run python -m trendradar
 

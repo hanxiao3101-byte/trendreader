@@ -7,6 +7,7 @@
 """
 
 import copy
+import os
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
@@ -139,8 +140,14 @@ class Scheduler:
         if day_plan is None:
             raise ValueError(f"week_map[{weekday}] 引用了不存在的 day_plan: {day_plan_key}")
 
-        # 查找当前活跃的时间段
-        period_key = self._find_active_period(now_hhmm, day_plan)
+        # 查找当前活跃的时间段（支持手动触发时显式指定 period）
+        forced_period = os.environ.get("TRENDRADAR_FORCE_PERIOD", "").strip()
+        if forced_period and forced_period in (self.timeline.get("periods") or {}):
+            period_key = forced_period
+            is_forced = True
+        else:
+            period_key = self._find_active_period(now_hhmm, day_plan)
+            is_forced = False
 
         # 合并默认配置和时间段配置
         merged = self._merge_with_default(period_key)
@@ -153,7 +160,8 @@ class Scheduler:
             period_name = period_cfg.get("name", period_key)
             start = period_cfg.get("start", "?")
             end = period_cfg.get("end", "?")
-            period_display = f"{period_name} ({start}-{end})"
+            suffix = " [手动覆盖]" if is_forced else ""
+            period_display = f"{period_name} ({start}-{end}){suffix}"
 
         print(f"[调度] 星期{weekday_names.get(weekday, '?')}，日计划: {day_plan_key}")
         print(f"[调度] 当前时间段: {period_display}")
@@ -171,13 +179,13 @@ class Scheduler:
             push=merged.get("push", False),
             report_mode=merged.get("report_mode", "current"),
             ai_mode=self._resolve_ai_mode(merged),
-            once_analyze=merged.get("once", {}).get("analyze", False),
-            once_push=merged.get("once", {}).get("push", False),
+            once_analyze=False if is_forced else merged.get("once", {}).get("analyze", False),
+            once_push=False if is_forced else merged.get("once", {}).get("push", False),
             frequency_file=merged.get("frequency_file"),
             filter_method=merged.get("filter_method"),
             interests_file=merged.get("interests_file"),
             search=merged.get("search"),
-            once_search=merged.get("once", {}).get("search", False),
+            once_search=False if is_forced else merged.get("once", {}).get("search", False),
             search_file=merged.get("search_file"),
         )
 
