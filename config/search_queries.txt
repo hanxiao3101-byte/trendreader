@@ -1,36 +1,37 @@
 [SEARCH_TOPICS]
 
 [政策监管与国会听证]
-Nvidia OR semiconductor CEO Congress hearing OR US AI chip export control BIS White House
-@4
-~1d
+site:reuters.com Nvidia Congress export control
+site:cnbc.com Nvidia export control semiconductor White House
+@3
+~3d
 
 [美股市场风向]
-US stock market Nasdaq S&P 500 Treasury yield futures outlook Reuters Bloomberg
+site:cnbc.com US stock market S&P 500 Nasdaq
+site:reuters.com Wall Street S&P 500 Nasdaq yields
 @3
-~1d
+~3d
 
 [半导体与存储链]
-Nvidia Micron AMD TSMC HBM DRAM wafer pricing supply chain Reuters Bloomberg CNBC
+site:reuters.com Nvidia Micron TSMC AMD HBM
+site:cnbc.com Nvidia Micron TSMC memory chip
 @3
-~1d
+~3d
 
 [AI与大型科技公司]
-OpenAI Anthropic Microsoft Google Meta Amazon Apple major news Reuters Bloomberg CNBC
-@4
-~1d
+site:reuters.com OpenAI Anthropic Microsoft Google Meta
+site:cnbc.com OpenAI Anthropic Apple Amazon AI
+@3
+~3d
 
 [宏观经济与美联储]
-Federal Reserve FOMC CPI payrolls inflation tariff latest Reuters Bloomberg
+site:reuters.com Federal Reserve FOMC inflation tariff
+site:wsj.com Federal Reserve inflation interest rates
 @3
-~1d
-
-[商业航天与重大安全]
-SpaceX Starlink Rocket Lab critical cyberattack export ban crisis Reuters CNBC
-@3
-~1d
+~3d
 
 [X/推特即时动态]
-site:x.com (Nvidia OR "Congress hearing" OR "export control" OR OpenAI OR "Federal Reserve")
-@3
-~1d
+site:x.com Nvidia AI chip
+site:x.com Federal Reserve Nasdaq
+@2
+~3d
