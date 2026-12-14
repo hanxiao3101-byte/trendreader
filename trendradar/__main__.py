@@ -788,7 +788,7 @@ class NewsAnalyzer:
                 self.ctx.rank_threshold,
             )
 
-        # 非紧急报告（如美股盘前简报）：先拉取大盘总览并执行跨源去重与优先级重排，控制简报紧凑聚焦
+        # 非紧急报告（如美股盘前简报）：先拉取大盘总览并跨源去重（保留充足配额供 AI 完整研判，避免遗漏如甲骨文财报等 P1 事件）
         if not urgent_mode:
             from trendradar.core.market_overview import fetch_market_overview, render_market_overview_text
             from trendradar.report.brief_dedup import dedup_and_prioritize_brief
@@ -800,8 +800,8 @@ class NewsAnalyzer:
             self._market_overview_text = render_market_overview_text(self._market_overview)
             stats, rss_items, search_items = dedup_and_prioritize_brief(
                 stats, rss_items, search_items,
-                max_total_items=18,
-                max_per_group=4,
+                max_total_items=60,
+                max_per_group=8,
             )
 
         # AI 分析（如果启用，用于 HTML 报告；支持纯 RSS/纯联网搜索模式）
@@ -822,6 +822,17 @@ class NewsAnalyzer:
                 current_results=data_source, schedule=schedule,
                 standalone_data=standalone_data,
                 search_items=search_items,
+            )
+            if ai_result and ai_result.success and ai_result.core_trends:
+                print("[AI简报预览] " + ai_result.core_trends.replace("\n", " | ")[:360])
+
+        # AI 研判完成后，再把展示给 Bark/HTML 的原始标题列表压紧到高优先级前 14 条，控制推送 1-2 页
+        if not urgent_mode:
+            from trendradar.report.brief_dedup import dedup_and_prioritize_brief
+            stats, rss_items, search_items = dedup_and_prioritize_brief(
+                stats, rss_items, search_items,
+                max_total_items=14,
+                max_per_group=3,
             )
 
         # 翻译 RSS、独立展示区与联网搜索内容（如果启用）— 在 HTML 生成前执行，确保网页版也能展示翻译内容

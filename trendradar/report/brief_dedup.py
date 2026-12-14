@@ -13,17 +13,27 @@ _STOPWORDS = {
     "latest", "update", "news", "report", "reports",
 }
 
-_HIGH_PRIORITY_RE = re.compile(
-    r"(congress|senate|house|hearing|testif|export ban|export control|bis|"
-    r"sec|fomc|fed|federal reserve|cpi|nonfarm|payroll|tariff|sanction|"
+_CATALYST_RE = re.compile(
+    r"(congress|senate|house|hearing|testif|export ban|export control|\bbis\b|"
+    r"sec|fomc|fed|federal reserve|cpi|ppi|nonfarm|payroll|tariff|sanction|"
     r"bankrupt|default|fraud|guidance|antitrust|acquisition|merger|"
+    r"earnings|quarterly results|after the bell|profit warning|capex|capital cost|\brpo\b|"
     r"国会|听证|证词|出口管制|禁令|制裁|监管|反垄断|破产|违约|造假|指引|"
-    r"美联储|非农|cpi|关税|英伟达|nvidia|nvda|micron|hbm|dram|tsmc|openai|anthropic|以租代售)",
+    r"财报|业绩|营收|资本开支|资本支出|美联储|非农|cpi|关税|以租代售)",
+    re.IGNORECASE,
+)
+
+_WATCHLIST_RE = re.compile(
+    r"(nvidia|nvda|英伟达|黄仁勋|jensen huang|oracle|orcl|甲骨文|"
+    r"micron|美光|tsmc|台积电|amd|超威|broadcom|avgo|博通|asml|阿斯麦|"
+    r"hbm|dram|nand|存储|openai|anthropic|claude|deepseek|"
+    r"microsoft|微软|google|alphabet|谷歌|meta|amazon|亚马逊|apple|苹果|"
+    r"spacex|starlink|rocket lab|rklb|palantir|pltr|tesla|特斯拉)",
     re.IGNORECASE,
 )
 
 _LOW_PRIORITY_RE = re.compile(
-    r"(^【?[早晚午]报】?|target price|price target|目标价|盘前速递|环球市场|收评|午评)",
+    r"(^【?[早晚午]报】?|target price|price target|目标价|盘前速递|环球市场|收评|午评|here are the trades|opinion\s*\|)",
     re.IGNORECASE,
 )
 
@@ -98,8 +108,10 @@ def priority_score(item: Dict[str, Any], *, kind: str = "hotlist") -> float:
 
     if item.get("is_new"):
         score += 4.0
-    if _HIGH_PRIORITY_RE.search(title):
+    if _CATALYST_RE.search(title):
         score += 12.0
+    if _WATCHLIST_RE.search(title):
+        score += 10.0
     if _LOW_PRIORITY_RE.search(title):
         score -= 8.0
 

@@ -475,10 +475,11 @@ class UrgentReviewTests(unittest.TestCase):
         stats = [
             {
                 "word": "普通",
-                "count": 2,
+                "count": 3,
                 "titles": [
                     {"title": "大摩调整某股目标价", "source_name": "财联社热门", "ranks": [10], "url": "https://cls.cn/1"},
                     {"title": "Nvidia CEO testifies before Congress on AI chip export controls", "source_name": "华尔街见闻", "ranks": [3], "url": "https://wallstreetcn.com/2"},
+                    {"title": "Oracle set to report earnings after the bell. Investors are nervous about capital costs", "source_name": "CNBC", "ranks": [5], "url": "https://www.cnbc.com/2026/12/14/oracle-earnings.html"},
                 ],
             }
         ]
@@ -506,11 +507,13 @@ class UrgentReviewTests(unittest.TestCase):
             + sum(len(g["titles"]) for g in d_rss)
             + sum(len(g["titles"]) for g in d_search)
         )
-        # 3 copies of Nvidia Congress hearing collapse into the single official congress.gov hit + 1 remaining item
-        self.assertEqual(total_kept, 2)
+        # 3 copies of Nvidia Congress hearing collapse into official congress.gov + Oracle earnings + 1 routine item
+        self.assertEqual(total_kept, 3)
         self.assertEqual(len(d_search), 1)
         self.assertEqual(d_search[0]["titles"][0]["url"], "https://www.congress.gov/hearing/nvidia-2026")
         self.assertEqual(len(d_rss), 0)
+        # Oracle earnings must outrank analyst target price inside hotlist group
+        self.assertIn("Oracle set to report earnings", d_stats[0]["titles"][0]["title"])
 
         market_overview = {
             "as_of": "12-11 09:30",

@@ -103,9 +103,29 @@ rss:
       name: "CNBC Top News"
       url: "https://www.cnbc.com/id/100003114/device/rss/rss.html"
 
-    - id: "hacker-news"
-      name: "Hacker News"
-      url: "https://hnrss.org/frontpage"
+    - id: "cnbc-markets"
+      name: "CNBC Markets"
+      url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258"
+
+    - id: "cnbc-earnings"
+      name: "CNBC Earnings"
+      url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=15839135"
+
+    - id: "cnbc-tech"
+      name: "CNBC Tech"
+      url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=19854910"
+
+    - id: "wsj-markets"
+      name: "WSJ Markets"
+      url: "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain"
+
+    - id: "wsj-tech"
+      name: "WSJ Tech"
+      url: "https://feeds.content.dowjones.io/public/rss/RSSWSJD"
+
+    - id: "ft-markets"
+      name: "FT Markets"
+      url: "https://www.ft.com/markets?format=rss"
 
 
 # ===============================================================

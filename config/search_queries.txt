@@ -3,36 +3,38 @@
 [政策监管与国会听证]
 site:reuters.com Nvidia Congress
 site:reuters.com US chip export
-site:cnbc.com Nvidia Congress OR White House
+site:cnbc.com Nvidia Congress White House
 @3
 ~3d
 
-[美股市场风向]
-site:cnbc.com stock market Nasdaq
-site:reuters.com Wall Street S&P 500
+[重点公司财报与业绩]
+site:cnbc.com Oracle earnings
+site:reuters.com Oracle earnings cloud
+site:cnbc.com tech earnings guidance
 @3
 ~3d
 
 [半导体与存储链]
-site:reuters.com Nvidia OR TSMC
-site:cnbc.com Micron OR semiconductor
+site:reuters.com Nvidia TSMC
+site:cnbc.com Micron semiconductor
 @3
 ~3d
 
 [AI与大型科技公司]
-site:reuters.com OpenAI OR Microsoft
-site:cnbc.com OpenAI OR Anthropic OR Google
+site:reuters.com OpenAI Anthropic
+site:cnbc.com Microsoft Google Meta AI
 @3
 ~3d
 
-[宏观经济与美联储]
+[宏观与美股风向]
 site:reuters.com Federal Reserve inflation
-site:wsj.com Federal Reserve OR Treasury
+site:cnbc.com stock market Nasdaq S&P 500
 @3
 ~3d
 
 [X/推特即时动态]
 site:x.com Nvidia
+site:x.com Oracle earnings
 site:x.com Federal Reserve
 @2
 ~3d

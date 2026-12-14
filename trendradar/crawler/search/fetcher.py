@@ -245,10 +245,14 @@ class WebSearchFetcher:
 
         if candidates and not filtered:
             sample_hint = f", 非白名单示例: {untrusted_samples}" if untrusted_samples else ""
+            sample_meta = [
+                f"{(urlparse(it.url or '').hostname or '')}|d={it.published_at}|s={it.score}"
+                for it in candidates[:3]
+            ]
             print(
                 f"[联网搜索] 筛选明细: 候选={len(candidates)}, 屏蔽=-{drop_exclude}, "
                 f"时效=-{drop_freshness}, 评分(<{self.min_score})=-{drop_score}, "
-                f"非白名单=-{drop_untrusted}, 权威=-{drop_authority}{sample_hint}"
+                f"非白名单=-{drop_untrusted}, 权威=-{drop_authority}{sample_hint} | 样本={sample_meta}"
             )
 
         # 5. 排序（权威来源优先 > 质量分 > 发布时间）与截断
