@@ -91,8 +91,11 @@ def _load_notification_config(config_data: Dict) -> Dict:
 
     max_accounts_env = _get_env_int_or_none("MAX_ACCOUNTS_PER_CHANNEL")
 
+    dry_run_env = _get_env_bool("TRENDRADAR_DRY_RUN")
+    enable_notification = False if dry_run_env else notification.get("enabled", True)
+
     return {
-        "ENABLE_NOTIFICATION": notification.get("enabled", True),
+        "ENABLE_NOTIFICATION": enable_notification,
         "MESSAGE_BATCH_SIZE": batch_size.get("default", 4000),
         "DINGTALK_BATCH_SIZE": batch_size.get("dingtalk", 20000),
         "FEISHU_BATCH_SIZE": batch_size.get("feishu", 29000),

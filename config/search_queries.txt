@@ -21,8 +21,9 @@ site:cnbc.com Micron semiconductor
 ~3d
 
 [AI与大型科技公司]
-site:reuters.com OpenAI Anthropic
-site:cnbc.com Microsoft Google Meta AI
+site:reuters.com OpenAI
+site:cnbc.com Anthropic
+site:cnbc.com Microsoft AI
 @3
 ~3d
 
