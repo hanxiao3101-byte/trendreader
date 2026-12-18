@@ -40,7 +40,15 @@ on:
 
     - cron: "30 */2 * * *"
       timezone: "America/New_York"
-    - cron: "45 7 * * 1-5"
+    # 盘前阶梯触发（避开整点/半点拥堵，覆盖 GitHub Actions 0~145 分钟队列延迟；
+    # 配合 timeline.yaml 07:45-09:20 + once 去重，仅首个落入盘前窗口的运行推送）
+    - cron: "52 6 * * 1-5"
+      timezone: "America/New_York"
+    - cron: "17 7 * * 1-5"
+      timezone: "America/New_York"
+    - cron: "47 7 * * 1-5"
+      timezone: "America/New_York"
+    - cron: "17 8 * * 1-5"
       timezone: "America/New_York"
 
 
@@ -59,7 +67,7 @@ on:
 
 concurrency:
   group: crawler-${{ github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read

@@ -160,28 +160,45 @@ class UrgentReviewTests(unittest.TestCase):
     def test_morning_brief_schedule_window_and_default_urgent_push(self):
         timeline = yaml.safe_load((ROOT / "config/timeline.yaml").read_text(encoding="utf-8"))
         cfg = yaml.safe_load((ROOT / "config/config.yaml").read_text(encoding="utf-8"))
+        workflow = yaml.safe_load((ROOT / ".github/workflows/crawler.yml").read_text(encoding="utf-8"))
         self.assertFalse(cfg["ai_translation"]["scope"]["standalone"])
+        self.assertFalse(workflow["concurrency"]["cancel-in-progress"])
+        on_cfg = workflow.get("on") or workflow.get(True)
+        weekday_crons = [
+            item["cron"]
+            for item in on_cfg["schedule"]
+            if item.get("timezone") == "America/New_York" and item["cron"].endswith("1-5")
+        ]
+        self.assertGreaterEqual(len(weekday_crons), 4)
         with tempfile.TemporaryDirectory() as tmp:
             storage = LocalStorageBackend(data_dir=tmp, timezone="America/New_York")
             try:
-                sched_in = Scheduler(
+                sched_early = Scheduler(
                     cfg["schedule"], timeline, storage,
-                    lambda: datetime(2026, 12, 10, 9, 45),  # Thursday 09:45 EST
+                    lambda: datetime(2026, 12, 10, 7, 44),  # Thursday 07:44 EST (before window)
                 ).resolve()
-                self.assertEqual(sched_in.period_key, "morning_brief")
-                self.assertTrue(sched_in.push)
-                self.assertTrue(sched_in.once_push)
-                self.assertEqual(sched_in.filter_method, "keyword")
+                self.assertIsNone(sched_early.period_key)
 
-                sched_after = Scheduler(
-                    cfg["schedule"], timeline, storage,
-                    lambda: datetime(2026, 12, 10, 10, 30),  # Thursday 10:30 EST
-                ).resolve()
-                self.assertIsNone(sched_after.period_key)
-                self.assertTrue(sched_after.push)
-                self.assertFalse(sched_after.once_push)
-                self.assertEqual(sched_after.filter_method, "ai")
-                self.assertEqual(sched_after.interests_file, "urgent.txt")
+                for hh, mm in ((7, 45), (8, 35), (9, 19)):
+                    sched_in = Scheduler(
+                        cfg["schedule"], timeline, storage,
+                        lambda hh=hh, mm=mm: datetime(2026, 12, 10, hh, mm),
+                    ).resolve()
+                    self.assertEqual(sched_in.period_key, "morning_brief")
+                    self.assertTrue(sched_in.push)
+                    self.assertTrue(sched_in.once_push)
+                    self.assertEqual(sched_in.filter_method, "keyword")
+
+                for hh, mm in ((9, 20), (9, 30), (9, 45)):
+                    sched_after = Scheduler(
+                        cfg["schedule"], timeline, storage,
+                        lambda hh=hh, mm=mm: datetime(2026, 12, 10, hh, mm),  # At cutoff / market open / post-open
+                    ).resolve()
+                    self.assertIsNone(sched_after.period_key)
+                    self.assertTrue(sched_after.push)
+                    self.assertFalse(sched_after.once_push)
+                    self.assertEqual(sched_after.filter_method, "ai")
+                    self.assertEqual(sched_after.interests_file, "urgent.txt")
 
                 sched_weekend = Scheduler(
                     cfg["schedule"], timeline, storage,
