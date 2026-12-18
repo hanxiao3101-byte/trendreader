@@ -797,7 +797,9 @@ class NewsAnalyzer:
                 proxy_url=self.proxy_url,
                 get_time_func=self.ctx.get_time,
             )
-            self._market_overview_text = render_market_overview_text(self._market_overview)
+            self._market_overview_text = render_market_overview_text(
+                self._market_overview, format_type="plain"
+            )
             stats, rss_items, search_items = dedup_and_prioritize_brief(
                 stats, rss_items, search_items,
                 max_total_items=60,

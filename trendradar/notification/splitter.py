@@ -254,96 +254,100 @@ def split_content_into_batches(
     search_topic_failed = report_data.get("search_topic_failed", 0) or 0
     search_topic_success = max(0, search_topic_total - search_topic_failed)
 
-    # === 上半部分：数据统计 ===
-
-    # 1. 总新闻
-    rss_new_count = sum(len(stat.get("titles", [])) for stat in (rss_new_items or []))
-    search_new_count = sum(len(stat.get("titles", [])) for stat in (search_new_items or []))
-    total_new = new_count + rss_new_count + search_new_count
-    total_news_line = f"{b_s}总新闻：{b_e} {total_titles} 条"
-    if total_new > 0:
-        if search_new_count > 0:
-            total_news_line += f"（新增 热榜 {new_count} + RSS {rss_new_count} + 搜索 {search_new_count}）"
-        else:
-            total_news_line += f"（新增 {new_count} + {rss_new_count}）"
-    base_header += f"{total_news_line}\n"
-
-    # 2. 热榜
-    hotlist_info = f"{b_s}热榜：{b_e} {total_hotlist_count}/{hotlist_total}"
-    if platform_total > 0:
-        hotlist_info += f"（平台 {platform_success}/{platform_total}）"
-    base_header += f"{hotlist_info}\n"
-
-    # 3. RSS
-    if rss_source_total > 0:
-        rss_info = f"{b_s}RSS：{b_e} {rss_matched}/{rss_total_items}（源 {rss_source_success}/{rss_source_total}）"
-        base_header += f"{rss_info}\n"
-
-    # 3.5. 联网搜索
-    if search_topic_total > 0 or search_items:
-        search_info = f"{b_s}联网搜索：{b_e} {search_matched} 条"
-        if search_topic_total > 0:
-            search_info += f"（主题 {search_topic_success}/{search_topic_total}）"
-        base_header += f"{search_info}\n"
-
-    # 4. 独立展示区（仅在有数据时显示）
-    if standalone_data:
-        sa_platform_count = sum(len(p.get("items", [])) for p in standalone_data.get("platforms", []))
-        sa_rss_count = sum(len(f.get("items", [])) for f in standalone_data.get("rss_feeds", []))
-        sa_total = sa_platform_count + sa_rss_count
-        if sa_total > 0:
-            sa_parts = []
-            if sa_platform_count > 0:
-                sa_parts.append(f"热榜 {sa_platform_count}")
-            if sa_rss_count > 0:
-                sa_parts.append(f"RSS {sa_rss_count}")
-            base_header += f"{b_s}独立展示：{b_e} {sa_total} 条（{' + '.join(sa_parts)}）\n"
-
-    # 5. AI 分析（仅在有分析数据时显示）
-    standalone_analyzed = ai_stats.get("standalone_analyzed", 0) if ai_stats else 0
-    search_analyzed = ai_stats.get("search_analyzed", 0) if ai_stats else 0
-    ai_has_data = ai_stats and (
-        ai_stats.get("analyzed_news", 0) > 0
-        or standalone_analyzed > 0
-        or search_analyzed > 0
-    )
-    if ai_has_data:
-        hotlist_analyzed = ai_stats.get("hotlist_analyzed", 0)
-        rss_analyzed = ai_stats.get("rss_analyzed", 0)
-        ai_mode_val = ai_stats.get("ai_mode", "")
-
-        ai_parts = [str(hotlist_analyzed)]
-        if ai_stats.get("include_rss", True):
-            ai_parts.append(str(rss_analyzed))
-        if ai_stats.get("include_web_search", True) and search_analyzed > 0:
-            ai_parts.append(str(search_analyzed))
-        if ai_stats.get("include_standalone", False):
-            ai_parts.append(str(standalone_analyzed))
-        ai_display = " + ".join(ai_parts) if sum(int(p) for p in ai_parts) > 0 else "0"
-
-        mode_suffix = ""
-        if ai_mode_val and ai_mode_val != mode:
-            mode_map = {"daily": "全天汇总", "current": "当前榜单", "incremental": "增量分析"}
-            mode_suffix = f" [{mode_map.get(ai_mode_val, ai_mode_val)}]"
-
-        base_header += f"{b_s}AI 分析：{b_e} {ai_display}{mode_suffix}\n"
-
-    # === 空行分隔 ===
-    base_header += "\n"
-
-    # === 下半部分：元信息 ===
-    base_header += f"{b_s}类型：{b_e} {report_type}\n"
-    base_header += f"{b_s}时间：{b_e} {now.strftime('%Y-%m-%d %H:%M:%S')}\n"
-
-    top_words = report_data.get("stats", [])[:3]
-    if top_words:
-        topics = " | ".join(f"{s['word']}({s['count']})" for s in top_words)
-        base_header += f"{b_s}最热话题：{b_e} {topics}\n"
-
-    if format_type in ("feishu", "dingtalk"):
-        base_header += "\n---\n\n"
+    # === Bark 移动端采用极简 1 行头部，让大盘总览与核心简报直接置顶 ===
+    if format_type == "bark":
+        base_header = f"**{report_type}** · {now.strftime('%m-%d %H:%M')} · 精选 {total_titles} 条\n\n"
     else:
+        # === 上半部分：数据统计 ===
+
+        # 1. 总新闻
+        rss_new_count = sum(len(stat.get("titles", [])) for stat in (rss_new_items or []))
+        search_new_count = sum(len(stat.get("titles", [])) for stat in (search_new_items or []))
+        total_new = new_count + rss_new_count + search_new_count
+        total_news_line = f"{b_s}总新闻：{b_e} {total_titles} 条"
+        if total_new > 0:
+            if search_new_count > 0:
+                total_news_line += f"（新增 热榜 {new_count} + RSS {rss_new_count} + 搜索 {search_new_count}）"
+            else:
+                total_news_line += f"（新增 {new_count} + {rss_new_count}）"
+        base_header += f"{total_news_line}\n"
+
+        # 2. 热榜
+        hotlist_info = f"{b_s}热榜：{b_e} {total_hotlist_count}/{hotlist_total}"
+        if platform_total > 0:
+            hotlist_info += f"（平台 {platform_success}/{platform_total}）"
+        base_header += f"{hotlist_info}\n"
+
+        # 3. RSS
+        if rss_source_total > 0:
+            rss_info = f"{b_s}RSS：{b_e} {rss_matched}/{rss_total_items}（源 {rss_source_success}/{rss_source_total}）"
+            base_header += f"{rss_info}\n"
+
+        # 3.5. 联网搜索
+        if search_topic_total > 0 or search_items:
+            search_info = f"{b_s}联网搜索：{b_e} {search_matched} 条"
+            if search_topic_total > 0:
+                search_info += f"（主题 {search_topic_success}/{search_topic_total}）"
+            base_header += f"{search_info}\n"
+
+        # 4. 独立展示区（仅在有数据时显示）
+        if standalone_data:
+            sa_platform_count = sum(len(p.get("items", [])) for p in standalone_data.get("platforms", []))
+            sa_rss_count = sum(len(f.get("items", [])) for f in standalone_data.get("rss_feeds", []))
+            sa_total = sa_platform_count + sa_rss_count
+            if sa_total > 0:
+                sa_parts = []
+                if sa_platform_count > 0:
+                    sa_parts.append(f"热榜 {sa_platform_count}")
+                if sa_rss_count > 0:
+                    sa_parts.append(f"RSS {sa_rss_count}")
+                base_header += f"{b_s}独立展示：{b_e} {sa_total} 条（{' + '.join(sa_parts)}）\n"
+
+        # 5. AI 分析（仅在有分析数据时显示）
+        standalone_analyzed = ai_stats.get("standalone_analyzed", 0) if ai_stats else 0
+        search_analyzed = ai_stats.get("search_analyzed", 0) if ai_stats else 0
+        ai_has_data = ai_stats and (
+            ai_stats.get("analyzed_news", 0) > 0
+            or standalone_analyzed > 0
+            or search_analyzed > 0
+        )
+        if ai_has_data:
+            hotlist_analyzed = ai_stats.get("hotlist_analyzed", 0)
+            rss_analyzed = ai_stats.get("rss_analyzed", 0)
+            ai_mode_val = ai_stats.get("ai_mode", "")
+
+            ai_parts = [str(hotlist_analyzed)]
+            if ai_stats.get("include_rss", True):
+                ai_parts.append(str(rss_analyzed))
+            if ai_stats.get("include_web_search", True) and search_analyzed > 0:
+                ai_parts.append(str(search_analyzed))
+            if ai_stats.get("include_standalone", False):
+                ai_parts.append(str(standalone_analyzed))
+            ai_display = " + ".join(ai_parts) if sum(int(p) for p in ai_parts) > 0 else "0"
+
+            mode_suffix = ""
+            if ai_mode_val and ai_mode_val != mode:
+                mode_map = {"daily": "全天汇总", "current": "当前榜单", "incremental": "增量分析"}
+                mode_suffix = f" [{mode_map.get(ai_mode_val, ai_mode_val)}]"
+
+            base_header += f"{b_s}AI 分析：{b_e} {ai_display}{mode_suffix}\n"
+
+        # === 空行分隔 ===
         base_header += "\n"
+
+        # === 下半部分：元信息 ===
+        base_header += f"{b_s}类型：{b_e} {report_type}\n"
+        base_header += f"{b_s}时间：{b_e} {now.strftime('%Y-%m-%d %H:%M:%S')}\n"
+
+        top_words = report_data.get("stats", [])[:3]
+        if top_words:
+            topics = " | ".join(f"{s['word']}({s['count']})" for s in top_words)
+            base_header += f"{b_s}最热话题：{b_e} {topics}\n"
+
+        if format_type in ("feishu", "dingtalk"):
+            base_header += "\n---\n\n"
+        else:
+            base_header += "\n"
 
     base_footer = ""
     if format_type in ("wework", "bark"):

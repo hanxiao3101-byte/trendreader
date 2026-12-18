@@ -518,8 +518,8 @@ class UrgentReviewTests(unittest.TestCase):
         market_overview = {
             "as_of": "12-11 09:30",
             "items": [
-                {"symbol": "^GSPC", "label": "标普500", "kind": "index", "price": 5980.0, "change": -42.0, "change_pct": -0.70},
-                {"symbol": "^TNX", "label": "10Y美债", "kind": "yield", "price": 4.35, "change": 0.05, "change_pct": 1.16},
+                {"symbol": "^GSPC", "label": "标普500", "kind": "index", "price": 5980.0, "change": -42.0, "change_pct": -0.70, "history": [6050.0, 6035.0, 6022.0, 6000.0, 5980.0]},
+                {"symbol": "^TNX", "label": "10Y美债", "kind": "yield", "price": 4.35, "change": 0.05, "change_pct": 1.16, "history": [4.22, 4.25, 4.28, 4.30, 4.35]},
             ],
         }
         report_data = prepare_report_data(d_stats, mode="current")
@@ -535,11 +535,15 @@ class UrgentReviewTests(unittest.TestCase):
         self.assertGreaterEqual(len(batches), 1)
         first = batches[0]
         self.assertIn("📊 大盘总览", first)
+        self.assertIn("🔴 **标普500**  `5,980`  **-0.70%** `█▇▅▃▁`", first)
+        self.assertIn("🔴 **10Y美债**  `4.35%`  **+5bp** `▁▃▄▅█`", first)
+        self.assertNotIn("总新闻：", first)
         self.assertLess(first.index("📊 大盘总览"), first.index("AI 热点分析"))
         self.assertLess(first.index("AI 热点分析"), first.index("congress.gov"))
 
         html_out = render_html_content(report_data, total_titles=2, mode="current", search_items=d_search)
         self.assertIn("class=\"market-overview\"", html_out)
+        self.assertIn("class=\"mkt-spark\"", html_out)
         self.assertIn("标普500", html_out)
 
     def test_paywall_snippet_fallback_preserves_multi_media_requirement(self):

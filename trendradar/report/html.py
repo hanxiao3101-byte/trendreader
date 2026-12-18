@@ -840,6 +840,13 @@ def render_html_content(
             .mkt-chip.up .mkt-chg { color: #16a34a; }
             .mkt-chip.down .mkt-chg { color: #dc2626; }
             .mkt-chip.flat .mkt-chg { color: #64748b; }
+            .mkt-spark {
+                display: block;
+                margin-top: 4px;
+                width: 100%;
+                max-width: 76px;
+                height: 20px;
+            }
 
             .word-group {
                 margin-bottom: 40px;
