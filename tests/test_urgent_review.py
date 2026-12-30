@@ -644,6 +644,93 @@ class UrgentReviewTests(unittest.TestCase):
         self.assertIn("1260H", freq_text)
         self.assertIn("五角大楼", freq_text)
 
+    def test_urgent_evidence_midnight_date_and_site_fallback_and_rss_seeds(self):
+        # 1. Midnight-truncated +08:00 timestamp from DeepSeek for previous US day must be accepted
+        now_utc = datetime(2026, 12, 30, 10, 10, tzinfo=timezone.utc)
+        self.assertTrue(_recent_search_date("2026-12-29T00:00:00+08:00", now_utc))
+        self.assertFalse(_recent_search_date("2026-12-27T00:00:00+08:00", now_utc))
+
+        # 2. When generic search returns non-whitelist portals, site: fallback + trusted RSS seeds recover 2-media verification
+        wsj_url = "https://www.wsj.com/tech/google-gemini-code-stolen-2026"
+        cnbc_url = "https://www.cnbc.com/2026/12/29/google-says-attacker-stole-code-of-gemini-ai-models.html"
+        quote = "On December 29, 2026, Google confirmed an attacker stole source code of two Gemini AI models."
+        rss_groups = [{
+            "word": "AI安全",
+            "count": 2,
+            "titles": [
+                {
+                    "title": "Google Says Hackers Stole Code From Two Gemini Models",
+                    "source_name": "WSJ Tech",
+                    "url": wsj_url,
+                    "summary": quote + " The intrusion impacted internal testing environments.",
+                },
+                {
+                    "title": "Google says attacker stole code of Gemini AI models in cyber breach",
+                    "source_name": "CNBC Top News",
+                    "url": cnbc_url,
+                    "summary": quote + " Security teams launched an investigation.",
+                },
+            ],
+        }]
+        c = Mock()
+        c.chat.side_effect = [
+            json.dumps([{"id": 1, "query": "Google Gemini code stolen cyber breach"}]),
+            json.dumps({
+                "level": "P0",
+                "event_date": "2026-12-29",
+                "entity": "GOOGLE",
+                "event_type": "CYBER_BREACH",
+                "assets": "GOOGL",
+                "reason": "WSJ与CNBC交叉证实谷歌两款Gemini模型代码遭窃",
+                "impact": "AI安全与云合规预期承压",
+                "evidence": [{"id": 1, "quote": quote}, {"id": 2, "quote": quote}],
+            }),
+        ]
+        p = Mock()
+        # Simulate DeepSeek returning untrusted portals on generic query and CNBC on site: fallback
+        p.search.side_effect = [
+            [SimpleNamespace(url="https://www.163.com/dy/article/test.html", published_at="2026-12-30T00:00:00+08:00", title="163", snippet="")],
+            [SimpleNamespace(url=cnbc_url, published_at="2026-12-29T00:00:00+08:00", title="CNBC", snippet=quote)],
+            [],
+        ]
+        p.fetch.side_effect = [
+            SimpleNamespace(url=wsj_url, title="WSJ", content="Subscribe to read"),
+            SimpleNamespace(url=cnbc_url, title="CNBC", content=quote + " " + "Full CNBC report body details. " * 10),
+        ]
+        _, approved_rss = review_groups({}, [], rss_groups, client=c, provider=p, now=now_utc)
+        self.assertEqual(len(approved_rss), 1)
+        self.assertEqual(set(approved_rss[0]["titles"][0]["review_evidence"]), {wsj_url, cnbc_url})
+
+        # 3. With hotlist-only candidate (no trusted seed URL) and untrusted generic search hits, site: fallback recovers 2 media outlets
+        reuters_url = "https://www.reuters.com/technology/google-gemini-breach-2026"
+        c2 = Mock()
+        c2.chat.side_effect = [
+            json.dumps([{"id": 1, "query": "Google Gemini code stolen cyber breach"}]),
+            json.dumps({
+                "level": "P0",
+                "event_date": "2026-12-29",
+                "entity": "GOOGLE",
+                "event_type": "CYBER_BREACH",
+                "assets": "GOOGL",
+                "reason": "CNBC与Reuters交叉证实谷歌Gemini模型代码遭窃",
+                "impact": "AI安全与云合规预期承压",
+                "evidence": [{"id": 1, "quote": quote}, {"id": 2, "quote": quote}],
+            }),
+        ]
+        p2 = Mock()
+        p2.search.side_effect = [
+            [SimpleNamespace(url="https://www.163.com/dy/article/test.html", published_at="2026-12-30T00:00:00+08:00", title="163", snippet="")],
+            [SimpleNamespace(url=cnbc_url, published_at="2026-12-29T00:00:00+08:00", title="CNBC", snippet=quote)],
+            [SimpleNamespace(url=reuters_url, published_at="2026-12-29T00:00:00+08:00", title="Reuters", snippet=quote)],
+        ]
+        p2.fetch.side_effect = [
+            SimpleNamespace(url=cnbc_url, title="CNBC", content=quote + " " + "Full CNBC report body details. " * 10),
+            SimpleNamespace(url=reuters_url, title="Reuters", content=quote + " " + "Full Reuters report body details. " * 10),
+        ]
+        approved_hot, _ = review_groups({}, GROUP, [], client=c2, provider=p2, now=now_utc)
+        self.assertEqual(len(approved_hot), 1)
+        self.assertEqual(set(approved_hot[0]["titles"][0]["review_evidence"]), {cnbc_url, reuters_url})
+
 
 if __name__ == "__main__":
     unittest.main()

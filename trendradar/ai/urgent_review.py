@@ -7,6 +7,7 @@ import json
 import re
 import time
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from urllib.parse import urlparse, urlunparse
 from zoneinfo import ZoneInfo
 
@@ -67,14 +68,24 @@ def _canonical(url):
 
 
 def _tz(tz_name):
+    name = tz_name or DEFAULT_TZ
     try:
-        return ZoneInfo(tz_name or DEFAULT_TZ)
+        return ZoneInfo(name)
     except Exception:
-        return timezone.utc
+        try:
+            import pytz
+            return pytz.timezone(name)
+        except Exception:
+            return timezone.utc
 
 
 def _recent_search_date(value, now):
-    """Check whether a search result publication date may fall within MAX_AGE."""
+    """Check whether a search result publication date may fall within MAX_AGE.
+
+    DeepSeek search often truncates timestamps to midnight (e.g. '2026-12-29T00:00:00+08:00'),
+    which represents a date-only marker rather than an exact clock time; evaluate those
+    against the end of that calendar day while keeping exact timestamps strictly bounded.
+    """
     try:
         if not isinstance(value, str):
             return False
@@ -86,6 +97,10 @@ def _recent_search_date(value, now):
                 return False
             d_start = datetime(dt.year, dt.month, dt.day, 0, 0, 0, tzinfo=timezone.utc)
             d_end = datetime(dt.year, dt.month, dt.day, 23, 59, 59, tzinfo=timezone.utc)
+            return (now_utc - d_end) <= MAX_AGE and d_start <= now_utc + timedelta(hours=14)
+        if dt.hour == 0 and dt.minute == 0 and dt.second == 0 and dt.microsecond == 0:
+            d_start = dt.astimezone(timezone.utc)
+            d_end = dt.replace(hour=23, minute=59, second=59).astimezone(timezone.utc)
             return (now_utc - d_end) <= MAX_AGE and d_start <= now_utc + timedelta(hours=14)
         return timedelta(0) <= now_utc - dt.astimezone(timezone.utc) <= MAX_AGE
     except (ValueError, TypeError):
@@ -164,17 +179,97 @@ An empty array [] is valid; output JSON only, no prose.
     return result
 
 
-def _evidence(provider, query, now):
+_SEED_STOPWORDS = {
+    "the", "and", "for", "with", "from", "that", "this", "says", "said", "over",
+    "into", "after", "amid", "new", "news", "report", "reports", "today", "says",
+}
+
+
+def _match_tokens(text):
+    t = (text or "").lower()
+    words = {w for w in re.findall(r"[a-z0-9]{3,}", t) if w not in _SEED_STOPWORDS}
+    for run in re.findall(r"[\u4e00-\u9fff]+", t):
+        if len(run) <= 2:
+            words.add(run)
+        else:
+            for i in range(len(run) - 1):
+                words.add(run[i : i + 2])
+    return words
+
+
+def _seed_trusted_candidates(ident, row, query, originals, now):
+    """Collect trusted official/media URLs already present in this round's candidates."""
+    ref_tokens = _match_tokens(row.get("title", "")) | _match_tokens(query)
+    today_str = now.astimezone(timezone.utc).strftime("%Y-%m-%d")
+    seeds = []
+    seen_urls = set()
+    for cid, (_kind, _group, item) in originals.items():
+        url = str(item.get("mobile_url") or item.get("mobileUrl") or item.get("url") or "").strip()
+        if not url or not _publisher(url):
+            continue
+        ckey = _canonical(url)
+        if ckey in seen_urls:
+            continue
+        title = str(item.get("title") or "")
+        if cid != ident:
+            overlap = ref_tokens & _match_tokens(title)
+            if len(overlap) < 2:
+                continue
+        pub = str(item.get("published_at") or item.get("pub_date") or "").strip() or today_str
+        snippet = str(item.get("summary") or item.get("snippet") or "").strip()
+        seeds.append(SimpleNamespace(url=url, published_at=pub, title=title, snippet=snippet))
+        seen_urls.add(ckey)
+    return seeds
+
+
+def _evidence(provider, query, now, *, seed_items=None):
     pages = []
     publishers = set()
-    results = provider.search(query, count=10, freshness_days=2,
-                              need_content=False, reference_date=now)
-    # Prefer official pages; then distinct media outlets. Do not require bypassing paywalls.
+    results = list(provider.search(query, count=10, freshness_days=2,
+                                   need_content=False, reference_date=now) or [])
+
     eligible = []
-    for item in results:
-        domain = _publisher(item.url)
-        if domain and _recent_search_date(item.published_at, now):
+    seen_urls = set()
+
+    def _add_eligible(items):
+        for item in items:
+            url = getattr(item, "url", "")
+            domain = _publisher(url)
+            if not domain or not _recent_search_date(getattr(item, "published_at", ""), now):
+                continue
+            ckey = _canonical(url)
+            if ckey in seen_urls:
+                continue
+            seen_urls.add(ckey)
             eligible.append((domain, item))
+
+    _add_eligible(seed_items or [])
+    _add_eligible(results)
+
+    # When generic search returns mostly non-whitelist sites (e.g. China-indexed portals),
+    # run targeted site: fallback queries on primary wire/financial outlets.
+    trusted_domains = {d for d, _ in eligible}
+    has_untrusted = any(_publisher(getattr(r, "url", "")) is None for r in results)
+    if len(trusted_domains) < 2 and not trusted_domains.intersection(OFFICIAL) and has_untrusted:
+        short_q = " ".join(str(query or "").split()[:5]).strip()
+        if short_q:
+            for site_domain in ("cnbc.com", "reuters.com"):
+                if site_domain in trusted_domains:
+                    continue
+                try:
+                    extra = provider.search(
+                        f"site:{site_domain} {short_q}",
+                        count=5,
+                        freshness_days=2,
+                        need_content=False,
+                        reference_date=now,
+                    )
+                    _add_eligible(extra or [])
+                    trusted_domains = {d for d, _ in eligible}
+                except Exception:
+                    continue
+
+    # Prefer official pages; then distinct media outlets. Do not require bypassing paywalls.
     eligible.sort(key=lambda x: x[0] not in OFFICIAL)
     attempts = 0
     for domain, item in eligible:
@@ -389,7 +484,8 @@ def review_groups(
         ident = selection["id"]
         row = rows[ident - 1]
         try:
-            pages, attempts = _evidence(provider, selection["query"], now)
+            seeds = _seed_trusted_candidates(ident, row, selection["query"], originals, now)
+            pages, attempts = _evidence(provider, selection["query"], now, seed_items=seeds)
             total_fetches += attempts
             decision = _decide(
                 client, row, pages, now, tz_name=tz_name, recent_events=recent_events
