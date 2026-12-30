@@ -731,6 +731,53 @@ class UrgentReviewTests(unittest.TestCase):
         self.assertEqual(len(approved_hot), 1)
         self.assertEqual(set(approved_hot[0]["titles"][0]["review_evidence"]), {cnbc_url, reuters_url})
 
+    def test_market_overview_auto_failover_to_cn_source_when_yahoo_blocked(self):
+        from trendradar.core.market_overview import fetch_market_overview, render_market_overview_text
+
+        fake_em_batch = Mock(status_code=200)
+        fake_em_batch.json.return_value = {
+            "data": {
+                "diff": [
+                    {"f2": 7393.4, "f3": -0.34, "f4": -25.57, "f12": "SPX", "f18": 7418.97},
+                    {"f2": 24936.33, "f3": -0.61, "f4": -154.3, "f12": "NDX", "f18": 25090.63},
+                    {"f2": 50455.94, "f3": -0.05, "f4": -25.98, "f12": "DJIA", "f18": 50481.92},
+                    {"f2": 7453.33, "f3": -0.02, "f4": -1.67, "f12": "ES00Y", "f18": 7455.0},
+                    {"f2": 28074.28, "f3": 0.19, "f4": 53.53, "f12": "NQ00Y", "f18": 28020.75},
+                    {"f2": 5.0805, "f3": 0.2, "f4": 0.0102, "f12": "US10Y", "f18": 5.0703},
+                ]
+            }
+        }
+        fake_kline = Mock(status_code=200)
+        fake_kline.json.return_value = {
+            "data": {"klines": ["2026-12-22,7318.07", "2026-12-23,7378.44", "2026-12-24,7430.93", "2026-12-28,7418.97", "2026-12-29,7393.40"]}
+        }
+        fake_sina = Mock(
+            status_code=200,
+            text='var hq_str_hf_VX="18.155,,18.150,18.200,18.210,17.920,22:29:52,18.030,18.050,0,355,200,2026-12-30,VIX,5162";',
+        )
+
+        def fake_get(self_sess, url, **kwargs):
+            if "yahoo.com" in url:
+                return Mock(status_code=403)
+            if "ulist.np/get" in url:
+                return fake_em_batch
+            if "kline/get" in url:
+                return fake_kline
+            if "sinajs.cn" in url:
+                return fake_sina
+            return Mock(status_code=404)
+
+        with patch("requests.Session.get", new=fake_get):
+            ov = fetch_market_overview(get_time_func=lambda: datetime(2026, 12, 30, 8, 30))
+        self.assertIsNotNone(ov)
+        self.assertEqual(ov["source"], "eastmoney")
+        self.assertEqual(len(ov["items"]), 7)
+        text = render_market_overview_text(ov, format_type="bark")
+        self.assertIn("标普500", text)
+        self.assertIn("VIX恐慌", text)
+        self.assertIn("10Y美债", text)
+        self.assertIn("+1bp", text)
+
 
 if __name__ == "__main__":
     unittest.main()

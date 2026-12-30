@@ -2,6 +2,8 @@
 """Lightweight US market overview snapshot with mobile-friendly visual formatting."""
 
 from datetime import datetime
+import os
+import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
@@ -20,7 +22,172 @@ MARKET_SYMBOLS: Tuple[Tuple[str, str, str], ...] = (
 )
 
 _YAHOO_CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1d"
+_EASTMONEY_BATCH_URL = (
+    "https://push2.eastmoney.com/api/qt/ulist.np/get"
+    "?fltt=2&invt=2&fields=f2,f3,f4,f12,f14,f18&secids={secids}"
+)
+_EASTMONEY_KLINE_URL = (
+    "https://push2his.eastmoney.com/api/qt/stock/kline/get"
+    "?secid={secid}&fields1=f1,f2,f3&fields2=f51,f53&klt=101&fqt=0&end=20500101&lmt=5"
+)
+_SINA_VIX_URL = "https://hq.sinajs.cn/list=hf_VX"
+
+# Yahoo symbol -> (Eastmoney secid, expected f12 code)
+_EASTMONEY_MAP: Dict[str, Tuple[str, str]] = {
+    "^GSPC": ("100.SPX", "SPX"),
+    "^IXIC": ("100.NDX", "NDX"),
+    "^DJI": ("100.DJIA", "DJIA"),
+    ("ES=F"): ("103.ES00Y", "ES00Y"),
+    ("NQ=F"): ("103.NQ00Y", "NQ00Y"),
+    "^TNX": ("171.US10Y", "US10Y"),
+}
 _SPARK_BLOCKS = "▁▂▃▄▅▆▇█"
+
+
+def _to_float(val: Any) -> Optional[float]:
+    if isinstance(val, (int, float)):
+        return float(val)
+    if isinstance(val, str):
+        s = val.strip()
+        if s and s != "-":
+            try:
+                return float(s)
+            except ValueError:
+                return None
+    return None
+
+
+def _fetch_eastmoney_kline(
+    secid: str,
+    *,
+    session: requests.Session,
+    timeout: int = 5,
+) -> List[float]:
+    """Fetch last 5 daily closes from Eastmoney for sparkline rendering."""
+    try:
+        resp = session.get(
+            _EASTMONEY_KLINE_URL.format(secid=secid),
+            headers={"Referer": "https://quote.eastmoney.com/"},
+            timeout=timeout,
+        )
+        if resp.status_code != 200:
+            return []
+        klines = ((resp.json() or {}).get("data") or {}).get("klines") or []
+        closes: List[float] = []
+        for row in klines:
+            parts = str(row).split(",")
+            if len(parts) >= 2:
+                val = _to_float(parts[1])
+                if val is not None:
+                    closes.append(val)
+        return closes[-5:]
+    except Exception:
+        return []
+
+
+def _fetch_sina_vix(
+    *,
+    session: requests.Session,
+    timeout: int = 5,
+) -> Optional[Dict[str, Any]]:
+    """Fetch live VIX futures quote from Sina Finance (works directly in China without VPN)."""
+    try:
+        resp = session.get(
+            _SINA_VIX_URL,
+            headers={"Referer": "https://finance.sina.com.cn/"},
+            timeout=timeout,
+        )
+        if resp.status_code != 200:
+            return None
+        match = re.search(r'hq_str_hf_VX="([^"]+)"', resp.text or "")
+        if not match:
+            return None
+        parts = match.group(1).split(",")
+        if len(parts) < 8:
+            return None
+        price = _to_float(parts[0])
+        prev_close = _to_float(parts[7])
+        if price is None:
+            return None
+        change = (price - prev_close) if prev_close is not None else 0.0
+        change_pct = ((change / prev_close) * 100.0) if (prev_close and prev_close > 0) else 0.0
+        history = [prev_close, price] if prev_close is not None else [price]
+        return {
+            "symbol": "^VIX",
+            "label": "VIX恐慌",
+            "kind": "vix",
+            "price": price,
+            "prev_close": prev_close,
+            "change": change,
+            "change_pct": change_pct,
+            "history": history,
+        }
+    except Exception:
+        return None
+
+
+def _fetch_cn_fallback_quotes(
+    missing_symbols: List[Tuple[str, str, str]],
+    *,
+    session: requests.Session,
+    timeout: int = 5,
+) -> Dict[str, Dict[str, Any]]:
+    """Fetch missing US market quotes via VPN-free Eastmoney batch + Sina VIX fallback."""
+    fetched: Dict[str, Dict[str, Any]] = {}
+    em_targets = [
+        (sym, label, kind, _EASTMONEY_MAP[sym][0], _EASTMONEY_MAP[sym][1])
+        for sym, label, kind in missing_symbols
+        if sym in _EASTMONEY_MAP
+    ]
+    if em_targets:
+        secids = ",".join(t[3] for t in em_targets)
+        try:
+            resp = session.get(
+                _EASTMONEY_BATCH_URL.format(secids=secids),
+                headers={"Referer": "https://quote.eastmoney.com/"},
+                timeout=timeout,
+            )
+            if resp.status_code == 200:
+                diff = ((resp.json() or {}).get("data") or {}).get("diff") or []
+                by_code = {str(row.get("f12") or ""): row for row in diff if isinstance(row, dict)}
+                for sym, label, kind, secid, code in em_targets:
+                    row = by_code.get(code)
+                    if not row:
+                        continue
+                    price = _to_float(row.get("f2"))
+                    prev_close = _to_float(row.get("f18"))
+                    if price is None:
+                        continue
+                    change = _to_float(row.get("f4"))
+                    if change is None:
+                        change = (price - prev_close) if prev_close is not None else 0.0
+                    change_pct = _to_float(row.get("f3"))
+                    if change_pct is None:
+                        change_pct = ((change / prev_close) * 100.0) if (prev_close and prev_close > 0) else 0.0
+                    history = _fetch_eastmoney_kline(secid, session=session, timeout=timeout)
+                    if history and abs(history[-1] - price) > 1e-6:
+                        history = (history + [price])[-5:]
+                    elif not history and prev_close is not None:
+                        history = [prev_close, price]
+                    fetched[sym] = {
+                        "symbol": sym,
+                        "label": label,
+                        "kind": kind,
+                        "price": price,
+                        "prev_close": prev_close,
+                        "change": change,
+                        "change_pct": change_pct,
+                        "history": history,
+                    }
+        except Exception:
+            pass
+
+    if any(sym == "^VIX" for sym, _, _ in missing_symbols):
+        vix_q = _fetch_sina_vix(session=session, timeout=timeout)
+        if vix_q is not None:
+            fetched["^VIX"] = vix_q
+
+    return fetched
 
 
 def _fetch_symbol_quote(
@@ -86,7 +253,7 @@ def fetch_market_overview(
     timeout: int = 5,
     get_time_func: Optional[Callable[[], datetime]] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Fetch a visual snapshot of US equities, futures, VIX, and 10Y Treasury yield."""
+    """Fetch US market overview: Yahoo Finance primary, auto-failover to VPN-free Eastmoney/Sina."""
     session = requests.Session()
     session.headers.update(
         {
@@ -100,21 +267,56 @@ def fetch_market_overview(
     if proxy_url:
         session.proxies = {"http": proxy_url, "https": proxy_url}
 
-    items: List[Dict[str, Any]] = []
-    for symbol, label, kind in MARKET_SYMBOLS:
-        try:
-            q = _fetch_symbol_quote(symbol, label, kind, session=session, timeout=timeout)
-            if q is not None:
-                items.append(q)
-        except Exception:
-            continue
+    source_pref = (os.environ.get("MARKET_OVERVIEW_SOURCE") or "auto").strip().lower()
+    by_sym: Dict[str, Dict[str, Any]] = {}
+    used_source = "yahoo"
 
+    if source_pref != "cn":
+        yahoo_blocked = False
+        for idx, (symbol, label, kind) in enumerate(MARKET_SYMBOLS):
+            try:
+                q = _fetch_symbol_quote(symbol, label, kind, session=session, timeout=timeout)
+                if q is not None:
+                    by_sym[symbol] = q
+                elif idx == 0:
+                    # First ticker failed (e.g. HTTP 403 geo-block without VPN); fast-fail to fallback
+                    yahoo_blocked = True
+                    break
+            except Exception:
+                if idx == 0:
+                    yahoo_blocked = True
+                    break
+                continue
+        if yahoo_blocked:
+            by_sym.clear()
+
+    if source_pref != "yahoo":
+        missing = [spec for spec in MARKET_SYMBOLS if spec[0] not in by_sym]
+        if missing:
+            # Direct session for domestic fallback so dead proxy settings don't block it
+            cn_session = requests.Session()
+            cn_session.trust_env = False
+            cn_session.headers.update(
+                {
+                    "User-Agent": (
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                    ),
+                }
+            )
+            fallback = _fetch_cn_fallback_quotes(missing, session=cn_session, timeout=timeout)
+            if fallback:
+                used_source = "eastmoney" if not by_sym else "yahoo+eastmoney"
+                by_sym.update(fallback)
+
+    items = [by_sym[sym] for sym, _, _ in MARKET_SYMBOLS if sym in by_sym]
     if not items:
         return None
 
     now = get_time_func() if get_time_func else datetime.now()
     return {
         "as_of": now.strftime("%m-%d %H:%M"),
+        "source": used_source,
         "items": items,
     }
 
