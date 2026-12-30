@@ -37,15 +37,31 @@ if (Test-Path $EnvFile) {
     }
 }
 
-# 2. 若未显式设置代理，自动继承 Windows 系统代理（便于国内直抓 CNBC/WSJ/FT/Yahoo Finance）
+# 2. 若未显式设置代理，检测 Windows 系统代理端口是否真实存活；仅在代理存活时继承
+#    （避免用户关闭 VPN 后还指向死端口，导致连国内热榜/DeepSeek/Bark 也跟着报错）
 if (-not $env:HTTP_PROXY -and -not $env:HTTPS_PROXY) {
     try {
         $ie = Get-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings" -ErrorAction SilentlyContinue
         if ($ie -and $ie.ProxyEnable -eq 1 -and $ie.ProxyServer) {
-            $proxy = $ie.ProxyServer.Trim()
-            if ($proxy -notmatch "^https?://") { $proxy = "http://$proxy" }
-            $env:HTTP_PROXY = $proxy
-            $env:HTTPS_PROXY = $proxy
+            $raw = $ie.ProxyServer.Trim()
+            $hp = ($raw -replace "^https?://", "") -split ":"
+            $proxyAlive = $false
+            if ($hp.Length -eq 2) {
+                $tcp = New-Object System.Net.Sockets.TcpClient
+                try {
+                    $iar = $tcp.BeginConnect($hp[0], [int]$hp[1], $null, $null)
+                    if ($iar.AsyncWaitHandle.WaitOne(400, $false) -and $tcp.Connected) {
+                        $proxyAlive = $true
+                    }
+                } finally {
+                    $tcp.Close()
+                }
+            }
+            if ($proxyAlive) {
+                $proxy = if ($raw -match "^https?://") { $raw } else { "http://$raw" }
+                $env:HTTP_PROXY = $proxy
+                $env:HTTPS_PROXY = $proxy
+            }
         }
     } catch {}
 }
@@ -73,8 +89,12 @@ $Stamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"
 
 Push-Location $RepoRoot
 try {
-    "========== [$Stamp] Start TrendRadar (ForceMorning=$ForceMorningBrief, DryRun=$DryRun) ==========" | Out-File -FilePath $LogFile -Append -Encoding UTF8
-    & $PythonExe -m trendradar 2>&1 | Tee-Object -FilePath $LogFile -Append
+    "========== [$Stamp] Start TrendRadar (ForceMorning=$ForceMorningBrief, DryRun=$DryRun, Proxy=$($env:HTTP_PROXY)) ==========" | Out-File -FilePath $LogFile -Append -Encoding UTF8
+    & $PythonExe -m trendradar 2>&1 | ForEach-Object {
+        $line = $_.ToString()
+        $line | Out-File -FilePath $LogFile -Append -Encoding UTF8
+        if ($Host.Name -ne "Default Host" -or [Environment]::UserInteractive) { Write-Output $line }
+    }
     $exitCode = $LASTEXITCODE
     "========== [$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')] ExitCode=$exitCode ==========" | Out-File -FilePath $LogFile -Append -Encoding UTF8
     exit $exitCode

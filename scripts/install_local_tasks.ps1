@@ -16,7 +16,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$Runner = Join-Path $RepoRoot "scripts\run_local.ps1"
+$Runner = Join-Path $RepoRoot "scripts\run_local_silent.vbs"
 $TaskNames = @("TrendRadar-PreMarket-EDT", "TrendRadar-PreMarket-EST", "TrendRadar-UrgentMonitor")
 
 if ($Uninstall) {
@@ -32,7 +32,8 @@ if (-not (Test-Path $EnvFile)) {
     Write-Warning "尚未找到 $EnvFile 。请先复制 .env.local.example 为 .env.local 并填入 BARK_URL 与 AI_API_KEY。"
 }
 
-$Action = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Runner`""
+# 使用 wscript.exe + SW_HIDE 静默拉起，彻底消除 PowerShell 弹窗与游戏抢焦点
+$Action = "wscript.exe //B //Nologo `"$Runner`""
 
 # 1. 美东夏令时盘前准点（北京时间 20:30 = EDT 08:30）
 schtasks.exe /Create /F /TN "TrendRadar-PreMarket-EDT" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 20:30 /TR $Action | Out-Null
