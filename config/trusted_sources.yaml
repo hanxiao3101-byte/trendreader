@@ -19,6 +19,9 @@ official:
   - justice.gov
   - bis.gov
   - commerce.gov
+  - defense.gov
+  - war.gov
+  - federalregister.gov
   - ustr.gov
   - ftc.gov
   - fdic.gov
@@ -48,6 +51,18 @@ official:
   - cisco.com
   - skhynix.com
   - samsung.com
+  - asml.com
+  - intel.com
+  - arm.com
+  - qualcomm.com
+  - appliedmaterials.com
+  - lamresearch.com
+  - kla.com
+  - marvell.com
+  - wdc.com
+  - kioxia.com
+  - cxmt.com
+  - smics.com
 
 media:
   - reuters.com
@@ -66,7 +81,14 @@ media:
   - techcrunch.com
   - theverge.com
   - semianalysis.com
+  - semiengineering.com
+  - tomshardware.com
+  - eetimes.com
+  - trendforce.com
   - digitimes.com
+  - nikkei.com
+  - asia.nikkei.com
+  - scmp.com
   - theguardian.com
   - cnn.com
   - pbs.org

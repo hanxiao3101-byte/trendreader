@@ -803,7 +803,7 @@ class NewsAnalyzer:
             stats, rss_items, search_items = dedup_and_prioritize_brief(
                 stats, rss_items, search_items,
                 max_total_items=60,
-                max_per_group=8,
+                max_per_group=12,
             )
 
         # AI 分析（如果启用，用于 HTML 报告；支持纯 RSS/纯联网搜索模式）
@@ -828,13 +828,13 @@ class NewsAnalyzer:
             if ai_result and ai_result.success and ai_result.core_trends:
                 print("[AI简报预览] " + ai_result.core_trends.replace("\n", " | ")[:360])
 
-        # AI 研判完成后，再把展示给 Bark/HTML 的原始标题列表压紧到高优先级前 14 条，控制推送 1-2 页
+        # AI 研判完成后，再把展示给 Bark/HTML 的原始标题列表压紧到高优先级前 18 条（半导体优先），控制推送 2-3 页
         if not urgent_mode:
             from trendradar.report.brief_dedup import dedup_and_prioritize_brief
             stats, rss_items, search_items = dedup_and_prioritize_brief(
                 stats, rss_items, search_items,
-                max_total_items=14,
-                max_per_group=3,
+                max_total_items=18,
+                max_per_group=5,
             )
 
         # 翻译 RSS、独立展示区与联网搜索内容（如果启用）— 在 HTML 生成前执行，确保网页版也能展示翻译内容

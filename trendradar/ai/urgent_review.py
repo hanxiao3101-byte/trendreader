@@ -138,7 +138,7 @@ repricing or systemic risk:
 1. Material SEC/accounting/filing delays or failures, fraud, default, extreme guidance shifts
 2. Unexpected official macroeconomic data surprises (e.g. nonfarm payrolls, CPI) or emergency central bank action
 3. Direct reports of a brand-new major M&A/investment/cancellation or a newly disclosed critical cyber/cryptographic break
-4. Major US regulatory, congressional, or compliance actions on watched tech/semiconductor leaders (e.g. CEO congressional testimony disclosing formal compliance/ownership changes, export bans, antitrust rulings, or acute double-digit semiconductor pricing/supply shocks)
+4. Major US regulatory, congressional, defense/procurement list, or compliance actions on watched tech/semiconductor leaders (e.g. CEO congressional testimony disclosing formal compliance/ownership changes, export bans or exemptions, Pentagon/DoD Section 1260H or Commerce Entity List formal additions/removals on chipmakers like CXMT/YMTC/SMIC, antitrust rulings, or acute double-digit semiconductor/memory pricing or supply shocks)
 Strictly EXCLUDE (never select):
 - Risk warnings or future threat assessments without an actual incident
 - Analyst ratings, target prices, opinions, predictions, forecasts, future plans

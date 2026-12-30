@@ -25,13 +25,13 @@ OpenAI、Anthropic等核心AI企业出现重大经营危机
 核心商业模式发生实质性变化
 
 【半导体产业重大变化】
-重点关注MU、NVDA、AMD、TSM、AVGO及HBM和DRAM产业链。
-重大芯片出口禁令
-核心供应链中断
-重大产能事故
-重大订单取消
-存储芯片供需及价格发生结构性变化
-主要企业盈利预期发生重大改变
+半导体为第一核心关注行业，重点覆盖全产业链：算力与设计（NVDA、AMD、AVGO、INTC、QCOM、MRVL、ARM）、存储（MU、SK Hynix、Samsung、长鑫 CXMT、长江存储 YMTC、Kioxia、HBM/DRAM/NAND）、代工与设备（TSM、SMIC、ASML、AMAT、LRCX、KLAC）。
+重大芯片出口禁令、管制收紧或豁免
+美国五角大楼 1260H 军企清单、商务部实体清单或联邦采购黑名单的正式列入、移除或司法撤销
+核心供应链中断或重大产能事故
+重大订单取消或大客户切换
+存储芯片（DRAM/NAND/HBM）供需及价格发生结构性拐点
+主要半导体企业盈利预期或资本支出发生重大改变
 
 【大型科技企业重大事件】
 重点关注GOOGL、MSFT、AMZN、META、AAPL、ORCL。

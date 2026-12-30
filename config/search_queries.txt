@@ -1,22 +1,31 @@
 [SEARCH_TOPICS]
 
-[政策监管与国会听证]
-site:reuters.com Nvidia Congress
-site:reuters.com US chip export
-site:cnbc.com Nvidia Congress White House
-@3
+[半导体政策与国防出口清单]
+site:reuters.com US chip export China
+site:reuters.com Pentagon 1260H chip
+site:federalregister.gov semiconductor OR CXMT OR 1260H
+site:cnbc.com chip export ban Nvidia China
+@4
+~3d
+
+[存储芯片与国产链动态]
+site:reuters.com Micron HBM DRAM
+site:reuters.com CXMT OR YMTC OR SMIC
+site:cnbc.com Micron memory chip
+site:tomshardware.com CXMT OR DRAM OR HBM
+@4
+~3d
+
+[半导体算力与代工设备]
+site:reuters.com Nvidia TSMC ASML
+site:cnbc.com Nvidia AMD Broadcom
+site:tomshardware.com TSMC Intel ASML
+@4
 ~3d
 
 [重点公司财报与业绩]
 site:cnbc.com Oracle earnings
-site:reuters.com Oracle earnings cloud
 site:cnbc.com tech earnings guidance
-@3
-~3d
-
-[半导体与存储链]
-site:reuters.com Nvidia TSMC
-site:cnbc.com Micron semiconductor
 @3
 ~3d
 
@@ -30,12 +39,12 @@ site:cnbc.com Microsoft AI
 [宏观与美股风向]
 site:reuters.com Federal Reserve inflation
 site:cnbc.com stock market Nasdaq S&P 500
-@3
+@2
 ~3d
 
 [X/推特即时动态]
-site:x.com Nvidia
-site:x.com Oracle earnings
+site:x.com Nvidia OR TSMC OR ASML
+site:x.com CXMT OR HBM OR DRAM
 site:x.com Federal Reserve
-@2
+@3
 ~3d

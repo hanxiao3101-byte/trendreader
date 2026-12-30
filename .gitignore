@@ -1,0 +1,13 @@
+# Local secrets (NEVER commit)
+.env.local
+local.env
+
+# Python / virtualenv / caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local runtime outputs & logs
+output/
+benchmark-result.json

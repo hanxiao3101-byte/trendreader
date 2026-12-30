@@ -15,17 +15,31 @@ _STOPWORDS = {
 
 _CATALYST_RE = re.compile(
     r"(congress|senate|house|hearing|testif|export ban|export control|\bbis\b|"
+    r"pentagon|\bdod\b|department of defense|1260h|ndaa|entity list|blacklist|delist|procurement|"
     r"sec|fomc|fed|federal reserve|cpi|ppi|nonfarm|payroll|tariff|sanction|"
     r"bankrupt|default|fraud|guidance|antitrust|acquisition|merger|"
     r"earnings|quarterly results|after the bell|profit warning|capex|capital cost|\brpo\b|"
+    r"五角大楼|国防部|1260h|实体清单|采购名单|军工清单|黑名单|移出|排除|豁免|"
     r"国会|听证|证词|出口管制|禁令|制裁|监管|反垄断|破产|违约|造假|指引|"
     r"财报|业绩|营收|资本开支|资本支出|美联储|非农|cpi|关税|以租代售)",
+    re.IGNORECASE,
+)
+
+_SEMICONDUCTOR_RE = re.compile(
+    r"(semiconductor|chipmaker|chipmakers|wafer|foundry|lithography|\beuv\b|\bduv\b|cowos|"
+    r"nvidia|nvda|英伟达|黄仁勋|jensen huang|micron|\bmu\b|美光|tsmc|\btsm\b|台积电|"
+    r"\bamd\b|超威|broadcom|avgo|博通|asml|阿斯麦|intel|intc|英特尔|qualcomm|qcom|高通|"
+    r"marvell|mrvl|迈威尔|\barm\b|applied materials|amat|应用材料|lam research|lrcx|泛林|kla|klac|科磊|"
+    r"cxmt|changxin|长鑫|长鑫科技|ymtc|长江存储|smic|中芯国际|中芯|华虹|寒武纪|海光|"
+    r"\bhbm\b|\bdram\b|\bnand\b|memory chip|sk hynix|海力士|samsung|三星|kioxia|铠侠|sandisk|wdc|"
+    r"半导体|芯片|存储芯片|存储|晶圆|代工|光刻机)",
     re.IGNORECASE,
 )
 
 _WATCHLIST_RE = re.compile(
     r"(nvidia|nvda|英伟达|黄仁勋|jensen huang|oracle|orcl|甲骨文|"
     r"micron|美光|tsmc|台积电|amd|超威|broadcom|avgo|博通|asml|阿斯麦|"
+    r"cxmt|长鑫|ymtc|长江存储|smic|中芯|intel|英特尔|sk hynix|海力士|samsung|三星|"
     r"hbm|dram|nand|存储|openai|anthropic|claude|deepseek|"
     r"microsoft|微软|google|alphabet|谷歌|meta|amazon|亚马逊|apple|苹果|"
     r"spacex|starlink|rocket lab|rklb|palantir|pltr|tesla|特斯拉)",
@@ -110,6 +124,8 @@ def priority_score(item: Dict[str, Any], *, kind: str = "hotlist") -> float:
         score += 4.0
     if _CATALYST_RE.search(title):
         score += 12.0
+    if _SEMICONDUCTOR_RE.search(title):
+        score += 14.0
     if _WATCHLIST_RE.search(title):
         score += 10.0
     if _LOW_PRIORITY_RE.search(title):

@@ -612,6 +612,38 @@ class UrgentReviewTests(unittest.TestCase):
         p2.fetch.return_value = SimpleNamespace(url=u1, title="WSJ report", content="Subscribe")
         self.assertEqual(review_groups({}, GROUP, [], client=c2, provider=p2, now=NOW), ([], []))
 
+    def test_semiconductor_weight_and_cxmt_pentagon_coverage(self):
+        from trendradar.core.trusted_sources import classify_source
+        from trendradar.report.brief_dedup import priority_score
+
+        self.assertEqual(classify_source("https://www.federalregister.gov/documents/2026/12/29/cxmt")[0], "official")
+        self.assertEqual(classify_source("https://www.defense.gov/News/Releases/1260h")[0], "official")
+        self.assertEqual(classify_source("https://www.tomshardware.com/tech-industry/semiconductors/cxmt")[0], "media")
+
+        cxmt_item = {
+            "title": "Pentagon removes Chinese memory chipmaker CXMT from Section 1260H blacklist",
+            "url": "https://www.reuters.com/world/us-pentagon-cxmt-1260h-2026",
+        }
+        generic_item = {
+            "title": "S&P 500 edges higher as investors await year-end retail sales",
+            "url": "https://www.reuters.com/markets/us-stocks-retail-2026",
+        }
+        self.assertGreater(
+            priority_score(cxmt_item, kind="rss"),
+            priority_score(generic_item, kind="rss") + 20.0,
+        )
+
+        cfg = yaml.safe_load((ROOT / "config/config.yaml").read_text(encoding="utf-8"))
+        self.assertLessEqual(cfg["web_search"]["min_score"], 0.15)
+        feed_ids = {f["id"] for f in cfg["rss"]["feeds"]}
+        self.assertTrue({"tomshardware", "semiengineering", "eetimes"}.issubset(feed_ids))
+
+        freq_text = (ROOT / "config/frequency_words.txt").read_text(encoding="utf-8")
+        self.assertIn("CXMT", freq_text)
+        self.assertIn("长鑫科技", freq_text)
+        self.assertIn("1260H", freq_text)
+        self.assertIn("五角大楼", freq_text)
+
 
 if __name__ == "__main__":
     unittest.main()
