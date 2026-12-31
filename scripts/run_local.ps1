@@ -66,8 +66,9 @@ if (-not $env:HTTP_PROXY -and -not $env:HTTPS_PROXY) {
     } catch {}
 }
 
-# 3. 本地默认运行参数
+# 3. 本地默认运行参数（静默后台：禁止自动弹出浏览器窗口）
 if (-not $env:STORAGE_BACKEND) { $env:STORAGE_BACKEND = "local" }
+if (-not $env:TRENDRADAR_NO_BROWSER) { $env:TRENDRADAR_NO_BROWSER = "true" }
 $env:LITELLM_LOCAL_MODEL_COST_MAP = "True"
 $env:PYTHONUTF8 = "1"
 
